@@ -21,7 +21,7 @@ const move:any={...request,id:'m1',numero:'MOV-20260918-123456',llantaId:'t1',or
 
 // Real iframe viewport: Chrome's top-level window has a minimum width above 390px.
 function viewport(fixture:ComponentFixture<any>,width:number,check?:(doc:Document)=>void){
- const frame=document.createElement('iframe');frame.style.cssText=`width:${width}px;height:${({320:568,360:800,390:844,412:915,768:1024,1366:768} as Record<number,number>)[width]??1000}px;border:0`;document.body.append(frame);
+ const frame=document.createElement('iframe');frame.style.cssText=`width:${width}px;height:${({320:568,360:800,390:844,412:916,768:1024,1366:768} as Record<number,number>)[width]??1000}px;border:0`;document.body.append(frame);
  try{const doc=frame.contentDocument!;const styles=Array.from(document.styleSheets).map(sheet=>{try{return Array.from(sheet.cssRules).map(rule=>rule.cssText).join('\n')}catch{return ''}}).join('\n');
  doc.open();doc.write(`<style>body{margin:0}*{box-sizing:border-box}${styles}html,body{overflow-x:visible!important}</style>${fixture.componentInstance instanceof App?fixture.nativeElement.outerHTML:`<div style="display:grid;grid-template-columns:${width>900?'245px ':''}minmax(0,1fr)">${width>900?'<aside>Menú</aside>':''}<div style="min-width:0">${fixture.nativeElement.outerHTML}</div></div>`}`);doc.close();
  expect(doc.documentElement.scrollWidth).withContext('viewport '+width).toBeLessThanOrEqual(width);
