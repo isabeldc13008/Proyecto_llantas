@@ -6,7 +6,7 @@ export class DispositionApi{
  private http=inject(HttpClient);private base='/api/disposicion';
  private params(f:Filter){let p=new HttpParams();Object.entries(f).forEach(([k,v])=>{if(v!==undefined&&(v!==''||k.endsWith('Texto'))){if(Array.isArray(v)){v.forEach(item=>p=p.append(k,item))}else p=p.set(k,v)}});return p}
  facets(column:string,text:string,page:number,f:Filter){return this.http.get<Page<Facet>>(this.base+'/ordenes/filtros',{params:this.params(f).set('columna',column).set('texto',text).set('pagina',page)})}
- proposals(items:{ordenId:string;llantaId:string}[],motivo:string,observacion:string,origen='PROPUESTA',posicionOrigenId?:string){return this.http.post<{ordenId:string;llantaId:string}[]>(this.base+'/propuestas',{items,motivo,observacion,origen,posicionOrigenId})}
+ proposals(items:{ordenId:string;llantaId:string}[],motivo:string,origen='PROPUESTA',posicionOrigenId?:string,proveedorId?:string){return this.http.post<{ordenId:string;llantaId:string}[]>(this.base+'/propuestas',{items,motivo,observacion:null,origen,posicionOrigenId,proveedorId})}
  summary(f:Filter){return this.http.get<Summary>(this.base+'/resumen',{params:this.params(f)})}
  orders(f:Filter){return this.http.get<Page<Order>>(this.base+'/ordenes',{params:this.params(f)})}
  detail(id:string){return this.http.get<Detail>(this.base+'/ordenes/'+id)}

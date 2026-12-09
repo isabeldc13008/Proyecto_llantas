@@ -55,7 +55,7 @@ public sealed partial class OperacionesController
   if(activities.Any(x=>!a.Autoriza(x.CentroId)||(x.TecnicoId!=Usuario()&&x.TecnicoId!=Usuario()+".local"&&x.TecnicoUsuario?.Username!=Usuario())))throw new UnauthorizedAccessException("La programación pertenece a otro técnico o centro.");
   if(activities.Any(x=>x.Estado==EstadoActividad.Cancelada)||activities.All(x=>x.Estado==EstadoActividad.Cumplida))throw new ConflictoException("La programación ya está cancelada o cumplida.");
   var ids=activities.Select(x=>x.Id).ToArray();var rows=await db.SolicitudesOperacion.Where(s=>s.Activo&&s.ActividadProgramadaId.HasValue&&ids.Contains(s.ActividadProgramadaId.Value)).ToListAsync(ct);
-  if(rows.Count!=activities.Count||rows.Count==0||!item.VehiculoId.HasValue)throw new ConflictoException("La programación no tiene una asignación completa. Solicita al planificador cancelarla y crearla nuevamente.");
+  if(rows.Count==0||!item.VehiculoId.HasValue)throw new ConflictoException("La programación no tiene una asignación completa. Solicita al planificador cancelarla y crearla nuevamente.");
   return(item,rows);
  }
 }

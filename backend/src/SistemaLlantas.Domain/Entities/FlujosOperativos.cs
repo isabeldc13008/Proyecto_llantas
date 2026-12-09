@@ -1,4 +1,4 @@
-using SistemaLlantas.Domain.Common;
+﻿using SistemaLlantas.Domain.Common;
 
 namespace SistemaLlantas.Domain.Entities;
 
@@ -37,6 +37,7 @@ public enum TipoServicioLlanta { Reparacion, Reencauche, DisposicionFinal }
 public sealed class ProveedorServicio : EntidadAuditable
 {
     public string Codigo {get;set;}=string.Empty; public string Nombre {get;set;}=string.Empty; public string Tipo {get;set;}=string.Empty;
+    public string? BandasJson {get;set;}
 }
 public sealed class OrdenServicioLlanta : EntidadAuditable
 {
