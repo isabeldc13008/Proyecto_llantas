@@ -1,4 +1,4 @@
-<main class="bulk module-page">
+﻿<main class="bulk module-page">
   <header class="module-hero"><div>
     <p>INTEGRACIÓN CONTROLADA</p><h1>Carga masiva</h1>
     <span>Valida y confirma el lote completo. No se guardan llantas durante la vista previa.</span>
@@ -41,6 +41,19 @@
     @if(p.errores.length){
       <section class="module-table validation-table" tabindex="0" aria-label="Errores detectados">
         <table><thead><tr><th>Fila</th><th>Columna</th><th>Error</th></tr></thead><tbody>@for(e of p.errores;track $index){<tr><td>{{e.fila}}</td><td>{{e.campo}}</td><td>{{e.error}}</td></tr>}</tbody></table>
+      </section>
+    }
+    @if((p.advertencias?.length??0)>0){
+      <section class="module-table validation-table warnings-panel" tabindex="0" aria-label="Advertencias detectadas">
+        <h3 style="padding:0.75rem 1rem 0;color:var(--color-warning,#b45309)">&#9888;&#65039; Advertencias ({{p.advertencias!.length}})</h3>
+        <p style="padding:0 1rem 0.5rem;font-size:0.875rem">Estos registros tienen datos atípicos pero serán importados. Revise antes de confirmar.</p>
+        <table><thead><tr><th>Fila</th><th>Columna</th><th>Advertencia</th></tr></thead><tbody>@for(w of p.advertencias!;track $index){<tr><td>{{w.fila}}</td><td>{{w.campo}}</td><td>{{w.advertencia}}</td></tr>}</tbody></table>
+        <div style="padding:0.75rem 1rem">
+          <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;cursor:pointer">
+            <input type="checkbox" [checked]="warningsAcknowledged()" (change)="warningsAcknowledged.set(!warningsAcknowledged())">
+            He revisado las advertencias y apruebo la importación
+          </label>
+        </div>
       </section>
     }
     @if(p.filas?.length){

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
@@ -13,10 +13,11 @@ namespace SistemaLlantas.Api.Controllers;
 
 public sealed partial class CargaMasivaController
 {
-    public static readonly string[] InventarioColumns = ["IdentificadorOriginal","Serial","Dimension","Marca","Referencia","TipoLlanta","Centro","Vida","MarcaReencauche","BandaReencauche","DOT","ProfundidadInicial","ProfundidadInterior","ProfundidadCentral","ProfundidadExterior","Estado"];
+    public static readonly string[] InventarioColumns = ["Serial","Dimension","Marca","Referencia","TipoLlanta","Centro","Vida","MarcaReencauche","BandaReencauche","DOT","ProfundidadInicial","ProfundidadInterior","ProfundidadCentral","ProfundidadExterior","Estado"];
     public static readonly string[] MontajeColumns = [..InventarioColumns,"Placa","Interno","Posicion","FechaMontaje","KilometrajeMontaje"];
     public sealed record Ticket(Guid Id,string Usuario,string Modalidad,string Hash,DateTimeOffset Hasta);
-    public sealed record Vista(Guid Id,string Token,int Total,int Validas,int ConError,int Montajes,IReadOnlyList<RowError> Errores,IReadOnlyList<Dictionary<string,string>> Filas);
+    public sealed record RowWarning(int Fila,string Campo,string Advertencia);
+    public sealed record Vista(Guid Id,string Token,int Total,int Validas,int ConError,int Montajes,IReadOnlyList<RowError> Errores,IReadOnlyList<Dictionary<string,string>> Filas,IReadOnlyList<RowWarning> Advertencias);
     public sealed record ImportRow(int Fila,Llanta Tire,PosicionVehiculo? Position,DateTimeOffset? Date,decimal? Km);
     private IDataProtector Protector => HttpContext.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector("GLLD.ImportacionLlantas.v2");
 
@@ -42,7 +43,7 @@ public sealed partial class CargaMasivaController
         var ticket=new Ticket(id,User.Username(),modalidad,input.Hash,DateTimeOffset.UtcNow.AddMinutes(30));
         var invalid=resolved.Errors.Select(x=>x.Fila).Distinct().Count();
         return new(id,Protector.Protect(JsonSerializer.Serialize(ticket)),input.Rows.Count,input.Rows.Count-invalid,invalid,
-            modalidad=="montaje"?resolved.Rows.Count:0,resolved.Errors,input.Rows);
+            modalidad=="montaje"?resolved.Rows.Count:0,resolved.Errors,input.Rows,resolved.Warnings);
     }
 
     [HttpPost("llantas/confirmar"),RequestSizeLimit(26_000_000)]
@@ -67,6 +68,7 @@ public sealed partial class CargaMasivaController
             }
             var result=await ResolveImport(input.Rows,ticket.Modalidad,ct);
             if(result.Errors.Count>0)throw new ValidacionException("El lote completo fue rechazado.",result.Errors.GroupBy(e=>$"Fila {e.Fila}: {e.Campo}").ToDictionary(g=>g.Key,g=>g.Select(e=>e.Error).ToArray()));
+            // Warnings are informational and do not block confirmation.
             var load=new CargaMasiva{Tipo="llantas-"+ticket.Modalidad,NombreArchivo=Path.GetFileName(archivo.FileName),TotalFilas=input.Rows.Count,FilasValidas=input.Rows.Count,Estado="PROCESADA",Usuario=User.Username(),UsuarioCreacion=User.Username(),FechaProcesamiento=DateTimeOffset.UtcNow,FilasJson=JsonSerializer.Serialize(input.Rows)};
             db.Entry(load).Property(x=>x.Id).CurrentValue=ticket.Id;
             db.Add(load);
@@ -88,7 +90,7 @@ public sealed partial class CargaMasivaController
         });
     }
 
-    private async Task<(List<ImportRow> Rows,List<RowError> Errors)> ResolveImport(List<Dictionary<string,string>> rows,string mode,CancellationToken ct)
+    private async Task<(List<ImportRow> Rows,List<RowError> Errors,List<RowWarning> Warnings)> ResolveImport(List<Dictionary<string,string>> rows,string mode,CancellationToken ct)
     {
         var centers=await db.Centros.AsNoTracking().Where(x=>x.Activo).ToListAsync(ct);
         var brands=await db.Marcas.AsNoTracking().Where(x=>x.Activo).ToListAsync(ct);
@@ -101,17 +103,18 @@ public sealed partial class CargaMasivaController
         var serials=existing.Where(x=>x.Serial!=null).Select(x=>x.Serial!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var positions=mode=="montaje"?await db.PosicionesVehiculo.AsNoTracking().Include(x=>x.EjeVehiculo).ThenInclude(x=>x.Vehiculo).Where(x=>x.Activo&&x.EjeVehiculo.Activo&&x.EjeVehiculo.Vehiculo.Activo).ToListAsync(ct):[];
         var occupied=mode=="montaje"?(await db.AsignacionesLlantaPosicion.AsNoTracking().Where(x=>x.EsActiva).Select(x=>x.PosicionVehiculoId).ToListAsync(ct)).ToHashSet():[];
-        return ValidateImportRows(rows,mode,centers,brands,refs,dims,types,states,ids,serials,positions,occupied,User.AlcanceCentros(),User.Username());
+        var r=ValidateImportRows(rows,mode,centers,brands,refs,dims,types,states,ids,serials,positions,occupied,User.AlcanceCentros(),User.Username());
+        return (r.Rows,r.Errors,r.Warnings);
     }
 
     // Pure validation shared by preview and transactional confirmation; no persistence or code reservation.
-    public static (List<ImportRow> Rows,List<RowError> Errors) ValidateImportRows(
+    public static (List<ImportRow> Rows,List<RowError> Errors,List<RowWarning> Warnings) ValidateImportRows(
         List<Dictionary<string,string>> rows,string mode,IReadOnlyList<Centro> centers,IReadOnlyList<Marca> brands,
         IReadOnlyList<Referencia> refs,IReadOnlyList<Dimension> dims,IReadOnlyList<TipoLlanta> types,IReadOnlyList<EstadoLlanta> states,
         IEnumerable<string> originalIds,IEnumerable<string> originalSerials,IReadOnlyList<PosicionVehiculo> positions,
         IEnumerable<Guid> occupiedIds,AlcanceCentros scope,string username)
     {
-        var result=new List<ImportRow>();var errors=new List<RowError>();
+        var result=new List<ImportRow>();var errors=new List<RowError>();var warnings=new List<RowWarning>();
         var ids=originalIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var serials=originalSerials.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var occupied=occupiedIds.ToHashSet();
@@ -119,6 +122,7 @@ public sealed partial class CargaMasivaController
         {
             var row=rows[i];int before=errors.Count;string V(string f)=>(row.GetValueOrDefault(f)??"").Trim();
             void E(string f,string m)=>errors.Add(new(i+2,f,m));
+            void W(string f,string m)=>warnings.Add(new(i+2,f,m));
             T? Find<T>(IEnumerable<T> list,string field) where T:CatalogoBase
             {
                 var matches=list.Where(x=>string.Equals(x.Codigo,V(field),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Nombre,V(field),StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
@@ -135,13 +139,14 @@ public sealed partial class CargaMasivaController
             if(brand?.Abreviatura is not {Length:2} abbr || abbr.Any(c=>c is < 'A' or > 'Z'))E("Marca","La marca requiere abreviatura de dos letras A-Z configurada.");
             if(center is not null&&!scope.Autoriza(center.Id))E("Centro","Centro fuera del alcance autorizado.");
             var original=V("IdentificadorOriginal").ToUpperInvariant();
-            if(original.Length is 0 or >100)E("IdentificadorOriginal","Obligatorio; máximo 100 caracteres.");
-            else if(!ids.Add(original))E("IdentificadorOriginal","Duplicado en el archivo o en el sistema.");
+            if(original.Length==0){var fallback=V("Serial").ToUpperInvariant();original=fallback.Length>0?fallback:"GEN-"+(i+2).ToString("D6");W("IdentificadorOriginal","Sin identificador; se usará el serial o uno generado automáticamente.");}
+            else if(original.Length>100)E("IdentificadorOriginal","Máximo 100 caracteres.");
+            if(original.Length>0&&original.Length<=100&&!ids.Add(original))E("IdentificadorOriginal","Duplicado en el archivo o en el sistema.");
             var serial=V("Serial").ToUpperInvariant();if(serial.Length>100)E("Serial","Máximo 100 caracteres.");
             if(serial!=""&&!serials.Add(serial))E("Serial","Serial duplicado.");
-            var depth=Number("ProfundidadInicial",100);Number("ProfundidadInterior",100);Number("ProfundidadCentral",100);Number("ProfundidadExterior",100);
+            decimal? depth=null;{var v=V("ProfundidadInicial");if(v!=""){if(!decimal.TryParse(v,System.Globalization.NumberStyles.AllowDecimalPoint|System.Globalization.NumberStyles.AllowLeadingSign,System.Globalization.CultureInfo.InvariantCulture,out var d)||d<0||decimal.Round(d,2)!=d){E("ProfundidadInicial","Número mayor o igual a 0, máximo dos decimales y punto decimal.");}else{if(d>100)W("ProfundidadInicial","Profundidad mayor a 100 mm; verifique el dato.");depth=d;}}else{E("ProfundidadInicial","Obligatorio.");}}Number("ProfundidadInterior",100);Number("ProfundidadCentral",100);Number("ProfundidadExterior",100);
             int? life=null;
-            if(V("Vida")!=""){if(!int.TryParse(V("Vida"),out var n)||n<1)E("Vida","Entero mayor o igual a 1.");else life=n;}
+            if(V("Vida")!=""){if(!int.TryParse(V("Vida"),out var n)||n<1)E("Vida","Entero mayor o igual a 1.");else{life=n;if(n>9)W("Vida","Vida mayor a 9 reencauches; verifique el dato.");}}
             PosicionVehiculo? position=null;DateTimeOffset? date=null;decimal? km=null;
             if(mode=="montaje")
             {
@@ -167,6 +172,6 @@ public sealed partial class CargaMasivaController
             var tire=new Llanta("PENDIENTE",serial){IdentificadorOriginal=original,MarcaId=brand!.Id,ReferenciaId=rf!.Id,DimensionId=dim!.Id,TipoLlantaId=type!.Id,CentroId=center!.Id,EstadoLlantaId=state!.Id,ProfundidadInicial=depth,NumeroReencauches=life.HasValue?life.Value-1:0,UsuarioCreacion=username,UbicacionActual=position is null?"Inventario":$"{position.EjeVehiculo.Vehiculo.Placa} / {position.Codigo}"};
             result.Add(new(i+2,tire,position,date,km));
         }
-        return (result,errors);
+        return (result,errors,warnings);
     }
 }

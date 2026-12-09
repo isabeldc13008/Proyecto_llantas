@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.ComponentModel.DataAnnotations;
 using SistemaLlantas.Application.Llantas;
 using System.Text;
@@ -224,5 +224,5 @@ public sealed partial class CargaMasivaController(LlantasDbContext db,IVehiculoS
  }
  private static string[] Columns(string type)=>type.ToLowerInvariant() switch{"llantas"=>InventarioColumns,"llantas-montaje"=>MontajeColumns,"vehiculos"=>VehicleColumns,_=>throw new ValidacionException("Tipo de plantilla no soportado.")};
  private static async Task<List<Dictionary<string,string>>> Read(IFormFile file,string ext,CancellationToken ct){await using var stream=file.OpenReadStream();if(ext==".xlsx"){using var wb=new XLWorkbook(stream);var ws=wb.Worksheets.First();var headers=ws.Row(1).CellsUsed().Select(x=>x.GetString().Trim()).ToList();return ws.RowsUsed().Skip(1).Select(row=>headers.Select((h,i)=>(h,v:row.Cell(i+1).GetFormattedString().Trim())).ToDictionary(x=>x.h,x=>x.v,StringComparer.OrdinalIgnoreCase)).ToList();}using var reader=new StreamReader(stream,Encoding.UTF8,true);var text=await reader.ReadToEndAsync(ct);using var parser=new TextFieldParser(new StringReader(text)){TextFieldType=FieldType.Delimited,HasFieldsEnclosedInQuotes=true};parser.SetDelimiters(",");var headersCsv=parser.ReadFields()??[];var result=new List<Dictionary<string,string>>();while(!parser.EndOfData){var values=parser.ReadFields()??[];result.Add(headersCsv.Select((h,i)=>(h:h.Trim(),v:i<values.Length?values[i].Trim():"")).ToDictionary(x=>x.h,x=>x.v,StringComparer.OrdinalIgnoreCase));}return result;}
- public sealed record RowError(int Fila,string Campo,string Error);public sealed record PreviewDto(Guid Id,int Total,int Validas,int ConError,IReadOnlyList<RowError> Errores);public sealed record ResultadoDto(Guid Id,int Procesadas,int Omitidas);
+ public sealed record RowError(int Fila,string Campo,string Error);public sealed record PreviewDto(Guid Id,int Total,int Validas,int ConError,IReadOnlyList<RowError> Errores,IReadOnlyList<CargaMasivaController.RowWarning>? Advertencias=null);public sealed record ResultadoDto(Guid Id,int Procesadas,int Omitidas);
 }
