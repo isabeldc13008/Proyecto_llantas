@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+﻿import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -35,6 +35,7 @@ interface Provider {
   codigo: string;
   nombre: string;
   tipo: string;
+  bandas: string[];
 }
 
 @Component({
@@ -211,7 +212,7 @@ interface Provider {
 
         <label>
           {{ type === 'DisposicionFinal' ? 'Empresa receptora' : 'Proveedor' }}
-          <select name="provider" [(ngModel)]="form.proveedorId">
+          <select name="provider" [(ngModel)]="form.proveedorId" (ngModelChange)="onProveedorChange()">
             <option value="">Pendiente</option>
             @for (p of providers(); track p.id) {
               <option [value]="p.id">{{ p.nombre }}</option>
@@ -219,15 +220,17 @@ interface Provider {
           </select>
         </label>
 
-        <label>
-          Costo
-          <input name="cost" type="number" min="0" [(ngModel)]="form.costo">
-        </label>
-
-        <label>
-          Motivo
-          <textarea name="reason" [(ngModel)]="form.motivo" required></textarea>
-        </label>
+        @if (type === 'Reencauche' && bandasProveedor().length > 0) {
+          <label>
+            Banda de reencauche
+            <select name="banda" [(ngModel)]="form.banda">
+              <option value="">Seleccione banda</option>
+              @for (b of bandasProveedor(); track b) {
+                <option [value]="b">{{ b }}</option>
+              }
+            </select>
+          </label>
+        }
 
         <label>
           Observaciones
@@ -269,10 +272,16 @@ export class ServiceWorkflowPage implements OnInit {
   form = {
     llantaId: '',
     proveedorId: '',
-    costo: null as number | null,
-    motivo: '',
+    banda: '',
     observaciones: ''
   };
+  bandasProveedor = signal<string[]>([]);
+
+  onProveedorChange() {
+    const p = this.providers().find(x => x.id === this.form.proveedorId);
+    this.bandasProveedor.set(p?.bandas ?? []);
+    this.form.banda = '';
+  }
 
   activeCount() {
     return this.orders().filter(
@@ -331,8 +340,9 @@ export class ServiceWorkflowPage implements OnInit {
       await firstValueFrom(
         this.http.post('/api/servicios-llanta', {
           tipo: this.type,
-          ...this.form,
+          llantaId: this.form.llantaId,
           proveedorId: this.form.proveedorId || null,
+          banda: this.form.banda || null,
           observaciones: this.form.observaciones || null
         })
       );
