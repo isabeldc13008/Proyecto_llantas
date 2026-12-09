@@ -8,7 +8,7 @@ import {
   Output,
   ViewChild,
   inject,
-  signal
+  signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -20,10 +20,7 @@ import { EligibleTire, Provider, failure } from './disposition-models';
   selector: 'app-disposition-proposal',
   imports: [FormsModule, MultiSelectFilter],
   templateUrl: './disposition-proposal.html',
-  styleUrls: [
-    './disposition-shared.scss',
-    './disposition-dialog.scss'
-  ]
+  styleUrls: ['./disposition-shared.scss', './disposition-dialog.scss'],
 })
 export class DispositionProposal implements AfterViewInit, OnDestroy {
   @Input() mountCode = '';
@@ -69,8 +66,10 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   async loadProviders() {
     try {
       const p = await firstValueFrom(this.api.providers());
-      this.providers.set(p.filter(x => !x.tipo || x.tipo === 'DisposicionFinal'));
-    } catch { /* non-critical */ }
+      this.providers.set(p.filter((x) => !x.tipo || x.tipo === 'DisposicionFinal'));
+    } catch {
+      /* non-critical */
+    }
   }
 
   ngOnDestroy() {
@@ -80,28 +79,24 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   }
 
   options() {
-    return this.rows().map(t => ({
+    return this.rows().map((t) => ({
       value: t.id,
       label:
         `${t.codigo} · ${t.serial} · ${t.centro}` +
-        (t.vehiculo ? ` · ${t.vehiculo} / ${t.posicion}` : '')
+        (t.vehiculo ? ` · ${t.vehiculo} / ${t.posicion}` : ''),
     }));
   }
 
   values() {
-    return this.selected().map(t => t.id);
+    return this.selected().map((t) => t.id);
   }
 
   choose(ids: string[]) {
     if (this.mountTire) {
-      ids = ids.filter(id => id === this.mountTire);
+      ids = ids.filter((id) => id === this.mountTire);
     }
 
-    this.selected.set(
-      ids
-        .map(id => this.cache.get(id))
-        .filter((t): t is EligibleTire => !!t)
-    );
+    this.selected.set(ids.map((id) => this.cache.get(id)).filter((t): t is EligibleTire => !!t));
 
     for (const id of ids) {
       if (!this.keys.has(id)) {
@@ -124,9 +119,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
     this.error.set('');
 
     try {
-      const p = await firstValueFrom(
-        this.api.tires(this.search, page)
-      );
+      const p = await firstValueFrom(this.api.tires(this.search, page));
 
       if (v !== this.version) return;
 
@@ -136,15 +129,13 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
 
       if (
         this.mountTire &&
-        p.items.some(t => t.id === this.mountTire) &&
+        p.items.some((t) => t.id === this.mountTire) &&
         !this.selected().length
       ) {
         this.choose([this.mountTire]);
       }
 
-      this.rows.set(
-        more ? [...this.rows(), ...p.items] : p.items
-      );
+      this.rows.set(more ? [...this.rows(), ...p.items] : p.items);
       this.page = page;
       this.more = p.pageNumber < p.totalPages;
     } catch (e) {
@@ -173,9 +164,9 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
     this.error.set('');
 
     try {
-      const items = this.selected().map(t => ({
+      const items = this.selected().map((t) => ({
         llantaId: t.id,
-        ordenId: this.keys.get(t.id)!
+        ordenId: this.keys.get(t.id)!,
       }));
 
       const created = await firstValueFrom(
@@ -184,17 +175,15 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
           this.reason,
           this.mountTire ? 'MONTAJE' : 'PROPUESTA',
           this.mountPosition || undefined,
-          this.providerId || undefined
-        )
+          this.providerId || undefined,
+        ),
       );
 
       this.createdItems.set(created);
       this.created.emit();
 
       if (this.file) {
-        this.pendingUploads.set(
-          created.map(i => i.ordenId)
-        );
+        this.pendingUploads.set(created.map((i) => i.ordenId));
         await this.uploadPending();
       }
     } catch (e) {
@@ -215,9 +204,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
     try {
       for (const id of this.pendingUploads()) {
         try {
-          await firstValueFrom(
-            this.api.evidence(id, this.file)
-          );
+          await firstValueFrom(this.api.evidence(id, this.file));
         } catch {
           failed.push(id);
         }
@@ -228,7 +215,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
       if (failed.length) {
         this.error.set(
           `Las propuestas están creadas. Falta cargar evidencia en ` +
-          `${failed.length} órdenes; puedes reintentar sin duplicarlas.`
+            `${failed.length} órdenes; puedes reintentar sin duplicarlas.`,
         );
       }
     } finally {
@@ -237,8 +224,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   }
 
   fileChanged(e: Event) {
-    this.file =
-      (e.target as HTMLInputElement).files?.[0] ?? null;
+    this.file = (e.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   close() {
