@@ -29,6 +29,6 @@ public sealed record ResolverNovedadDto(string Observacion);
 public sealed record ValorFiltroDisposicion(string Valor,string Etiqueta);
 public sealed record LlantaElegibleDisposicion(Guid Id,string Codigo,string? Serial,string Centro,string? Vehiculo,string? Posicion);
 public sealed record ItemPropuestaDisposicion(Guid OrdenId,Guid LlantaId);
-public sealed record CrearPropuestasDisposicion(IReadOnlyList<ItemPropuestaDisposicion> Items,string Motivo,string? Observacion,string Origen="PROPUESTA",Guid? PosicionOrigenId=null);
+public sealed record CrearPropuestasDisposicion(IReadOnlyList<ItemPropuestaDisposicion> Items,string Motivo,string? Observacion,string Origen="PROPUESTA",Guid? PosicionOrigenId=null,Guid? ProveedorId=null);
 
 

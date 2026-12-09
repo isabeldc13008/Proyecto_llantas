@@ -14,7 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { MultiSelectFilter } from '../../shared/multi-select-filter';
 import { DispositionApi } from './disposition-api';
-import { EligibleTire, failure } from './disposition-models';
+import { EligibleTire, Provider, failure } from './disposition-models';
 
 @Component({
   selector: 'app-disposition-proposal',
@@ -41,6 +41,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
 
   rows = signal<EligibleTire[]>([]);
   selected = signal<EligibleTire[]>([]);
+  providers = signal<Provider[]>([]);
   busy = signal(false);
   loading = signal(false);
   error = signal('');
@@ -49,7 +50,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   more = false;
   search = '';
   reason = '';
-  notes = '';
+  providerId = '';
   file: File | null = null;
 
   createdItems = signal<{ ordenId: string; llantaId: string }[]>([]);
@@ -62,6 +63,14 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
     this.dialog.nativeElement.showModal();
     this.search = this.mountCode;
     void this.load();
+    void this.loadProviders();
+  }
+
+  async loadProviders() {
+    try {
+      const p = await firstValueFrom(this.api.providers());
+      this.providers.set(p.filter(x => !x.tipo || x.tipo === 'DisposicionFinal'));
+    } catch { /* non-critical */ }
   }
 
   ngOnDestroy() {
@@ -154,7 +163,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
       this.busy() ||
       !this.selected().length ||
       this.selected().length > 100 ||
-      !this.reason.trim() ||
+      !this.reason ||
       this.createdItems().length
     ) {
       return;
@@ -173,9 +182,9 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
         this.api.proposals(
           items,
           this.reason,
-          this.notes,
           this.mountTire ? 'MONTAJE' : 'PROPUESTA',
-          this.mountPosition || undefined
+          this.mountPosition || undefined,
+          this.providerId || undefined
         )
       );
 

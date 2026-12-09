@@ -13,7 +13,7 @@ public sealed partial class DisposicionController
  public async Task<IActionResult> Propuestas(CrearPropuestasDisposicion dto,CancellationToken ct)
  {
   if(dto.Items is null||dto.Items.Count is <1 or >100||dto.Items.Any(i=>i.OrdenId==Guid.Empty||i.LlantaId==Guid.Empty)||dto.Items.Select(i=>i.OrdenId).Distinct().Count()!=dto.Items.Count||dto.Items.Select(i=>i.LlantaId).Distinct().Count()!=dto.Items.Count)throw new ValidacionException("Selecciona entre 1 y 100 llantas diferentes.");
-  if(string.IsNullOrWhiteSpace(dto.Motivo)||dto.Motivo.Length>1000||dto.Observacion?.Length>1000)throw new ValidacionException("Ingresa motivo y observación de máximo 1000 caracteres.");
+  if(string.IsNullOrWhiteSpace(dto.Motivo)||dto.Motivo.Length>500)throw new ValidacionException("Selecciona un motivo válido.");
   if(dto.Origen is not "PROPUESTA" and not "MONTAJE")throw new ValidacionException("La disposición solo admite origen PROPUESTA o MONTAJE.");
   var a=User.AlcanceCentros();var user=User.Username();var ids=dto.Items.Select(i=>i.LlantaId).ToArray();var orderIds=dto.Items.Select(i=>i.OrdenId).ToArray();
   await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>{
@@ -24,7 +24,7 @@ public sealed partial class DisposicionController
    await ReglaLlantaTerminal.ValidarAsync(db,ids,ct);
    var tires=await ElegibilidadDisposicion.Consulta(db).Where(t=>ids.Contains(t.Id)&&(a.VerTodos||a.CentroIds.Contains(t.CentroId))).ToListAsync(ct);
    if(tires.Count!=ids.Length)throw new ConflictoException("Una o más llantas dejaron de ser elegibles o están fuera de tu alcance. Actualiza la selección; no se creó ninguna propuesta.");
-   foreach(var i in dto.Items){var t=tires.Single(t=>t.Id==i.LlantaId);var o=new OrdenServicioLlanta{Tipo=TipoServicioLlanta.DisposicionFinal,Estado="PENDIENTE_EVALUACION_TECNICA",LlantaId=t.Id,CentroOrigenId=t.CentroId,Motivo=dto.Motivo.Trim(),Observaciones=dto.Observacion?.Trim(),Elegible=true,OrigenTipo=dto.Origen,PosicionOrigenId=dto.PosicionOrigenId,OrigenEntidadId=dto.PosicionOrigenId,Solicitante=user,UsuarioOpciona=user,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user};db.OrdenesServicioLlanta.Add(o);db.Entry(o).Property(x=>x.Id).CurrentValue=i.OrdenId;}
+   foreach(var i in dto.Items){var t=tires.Single(t=>t.Id==i.LlantaId);var o=new OrdenServicioLlanta{Tipo=TipoServicioLlanta.DisposicionFinal,Estado="PENDIENTE_EVALUACION_TECNICA",LlantaId=t.Id,CentroOrigenId=t.CentroId,Motivo=dto.Motivo.Trim(),Observaciones=null,ProveedorId=dto.ProveedorId,Elegible=true,OrigenTipo=dto.Origen,PosicionOrigenId=dto.PosicionOrigenId,OrigenEntidadId=dto.PosicionOrigenId,Solicitante=user,UsuarioOpciona=user,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user};db.OrdenesServicioLlanta.Add(o);db.Entry(o).Property(x=>x.Id).CurrentValue=i.OrdenId;}
    await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
   });
   return Ok(dto.Items);
