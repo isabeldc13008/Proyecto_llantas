@@ -47,7 +47,6 @@ builder.Services.AddAuthorization(o =>
 builder.Services.AddCors(o => o.AddPolicy("Angular", p => p.WithOrigins(builder.Configuration["FrontendUrl"] ?? "http://localhost:4200").AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
-await QaAdminBootstrap.RunAsync(app.Environment.EnvironmentName, app.Configuration);
 if(app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:SeedDevelopmentUsers")) await DevelopmentSecuritySeeder.SeedAsync(app.Services);
 app.UseMiddleware<ApiExceptionMiddleware>();
 if (app.Environment.IsDevelopment())
@@ -59,7 +58,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseCors("Angular"); app.UseAuthentication(); app.UseMiddleware<LocalPasswordChangeMiddleware>(); app.UseAuthorization(); app.MapControllers();
 // Unknown API paths must remain 404 instead of returning the Angular page.
-app.MapFallback("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
+app.MapFallback("/api/{**path}", () => Results.NotFound());
 // The SPA shell and its client-side routes must load before either login.
 // APIs remain protected by the fallback authorization policy above.
 app.MapFallbackToFile("index.html").AllowAnonymous();
