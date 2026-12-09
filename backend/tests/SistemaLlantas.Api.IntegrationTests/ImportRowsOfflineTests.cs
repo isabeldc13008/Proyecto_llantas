@@ -1,4 +1,4 @@
-using SistemaLlantas.Api.Controllers;
+﻿using SistemaLlantas.Api.Controllers;
 using SistemaLlantas.Application.Common;
 using SistemaLlantas.Domain.Entities;
 namespace SistemaLlantas.Api.IntegrationTests;
@@ -20,7 +20,7 @@ public class ImportRowsOfflineTests
             Position=new(){Codigo="1",EjeVehiculo=new(){Vehiculo=new(){NumeroInterno="10",Placa="AAA111",CentroId=Center.Id}}};
         }
         public Dictionary<string,string> Row(string id="00001")=>new(StringComparer.OrdinalIgnoreCase){["IdentificadorOriginal"]=id,["Marca"]=Brand.Codigo,["Referencia"]=Reference.Codigo,["Dimension"]=Dimension.Codigo,["TipoLlanta"]=Type.Codigo,["Centro"]=Center.Codigo,["Estado"]=State.Codigo,["Placa"]="AAA111",["Posicion"]="1"};
-        public (List<CargaMasivaController.ImportRow> Rows,List<CargaMasivaController.RowError> Errors) Validate(List<Dictionary<string,string>> rows,string mode="montaje",string[]? existing=null,Guid[]? occupied=null,AlcanceCentros? scope=null)=>
+        public (List<CargaMasivaController.ImportRow> Rows,List<CargaMasivaController.RowError> Errors,List<CargaMasivaController.RowWarning> Warnings) Validate(List<Dictionary<string,string>> rows,string mode="montaje",string[]? existing=null,Guid[]? occupied=null,AlcanceCentros? scope=null)=>
             CargaMasivaController.ValidateImportRows(rows,mode,[Center],[Brand],[Reference],[Dimension],[Type],[State],existing??[],[],[Position],occupied??[],scope??new(true,[]),"operador");
     }
     [Fact] public void PreviewDoesNotMutatePositionOrAllocateCodesAndPreservesUnknownData()
@@ -56,7 +56,7 @@ public class ImportRowsOfflineTests
         var s=new Scenario();s.State.Codigo="DISPONIBLE";var valid=s.Validate([s.Row()],"inventario");Assert.Empty(valid.Errors);Assert.Null(Assert.Single(valid.Rows).Position);
         var denied=s.Validate([s.Row()],"inventario",scope:new(false,[]));Assert.Empty(denied.Rows);Assert.Contains(denied.Errors,e=>e.Campo=="Centro");
     }
-    [Theory] [InlineData("ProfundidadInterior","-1")] [InlineData("ProfundidadInicial","101")] [InlineData("KilometrajeMontaje","1,200")] [InlineData("FechaMontaje","2099-01-01T00:00:00+00:00")]
+    [Theory] [InlineData("ProfundidadInterior","-1")] [InlineData("ProfundidadInicial","-1")] [InlineData("KilometrajeMontaje","1,200")] [InlineData("FechaMontaje","2099-01-01T00:00:00+00:00")]
     public void InvalidMeasurementIsReportedByColumn(string field,string value)
     {
         var s=new Scenario();var row=s.Row();row[field]=value;var result=s.Validate([row]);Assert.Empty(result.Rows);Assert.Contains(result.Errors,e=>e.Campo==field);
