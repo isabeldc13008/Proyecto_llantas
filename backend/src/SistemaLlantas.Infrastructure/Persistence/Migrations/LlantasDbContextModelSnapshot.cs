@@ -698,44 +698,54 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GId");
 
                     b.Property<bool>("Activo")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
+                        .HasColumnName("BActivo");
 
                     b.Property<Guid>("CausaLlantaId")
-                        .HasColumnType("uniqueidentifier");
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GCausaLlantaId");
 
                     b.Property<DateTimeOffset>("FechaCreacion")
-                        .HasColumnType("datetimeoffset");
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("DFechaCreacion");
 
                     b.Property<DateTimeOffset?>("FechaModificacion")
-                        .HasColumnType("datetimeoffset");
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("DFechaModificacion");
 
                     b.Property<Guid>("RecomendacionId")
-                        .HasColumnType("uniqueidentifier");
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GRecomendacionId");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
+                        .HasColumnType("rowversion")
+                        .HasColumnName("TRowVersion");
 
                     b.Property<string>("UsuarioCreacion")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("SUsuarioCreacion");
 
                     b.Property<string>("UsuarioModificacion")
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("SUsuarioModificacion");
 
-                    b.HasKey("Id");
+                    b.HasKey("Id")
+                        .HasName("PK_TBL_CausaRecomendacionInspeccion");
 
                     b.HasIndex("RecomendacionId");
 
                     b.HasIndex("CausaLlantaId", "RecomendacionId")
                         .IsUnique();
 
-                    b.ToTable("TBL_CausaRecomendacionInspeccion", (string)null);
+                    b.ToTable("TBL_CausaRecomendacionInspeccion", "dbo");
                 });
 
             modelBuilder.Entity("SistemaLlantas.Domain.Entities.Centro", b =>
@@ -811,44 +821,54 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GId");
 
                     b.Property<bool>("Activo")
-                        .HasColumnType("bit");
+                        .HasColumnType("bit")
+                        .HasColumnName("BActivo");
 
                     b.Property<Guid>("CausaLlantaId")
-                        .HasColumnType("uniqueidentifier");
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GCausaLlantaId");
 
                     b.Property<Guid>("CondicionLlantaId")
-                        .HasColumnType("uniqueidentifier");
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GCondicionLlantaId");
 
                     b.Property<DateTimeOffset>("FechaCreacion")
-                        .HasColumnType("datetimeoffset");
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("DFechaCreacion");
 
                     b.Property<DateTimeOffset?>("FechaModificacion")
-                        .HasColumnType("datetimeoffset");
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("DFechaModificacion");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
+                        .HasColumnType("rowversion")
+                        .HasColumnName("TRowVersion");
 
                     b.Property<string>("UsuarioCreacion")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("SUsuarioCreacion");
 
                     b.Property<string>("UsuarioModificacion")
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("SUsuarioModificacion");
 
-                    b.HasKey("Id");
+                    b.HasKey("Id")
+                        .HasName("PK_TBL_CondicionCausaLlanta");
 
                     b.HasIndex("CausaLlantaId");
 
                     b.HasIndex("CondicionLlantaId", "CausaLlantaId")
                         .IsUnique();
 
-                    b.ToTable("TBL_CondicionCausaLlanta", (string)null);
+                    b.ToTable("TBL_CondicionCausaLlanta", "dbo");
                 });
 
             modelBuilder.Entity("SistemaLlantas.Domain.Entities.CondicionLlanta", b =>
@@ -3300,6 +3320,10 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Activo")
                         .HasColumnType("bit")
                         .HasColumnName("BActivo");
+
+                    b.Property<string>("BandasJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("BandasJson");
 
                     b.Property<string>("Codigo")
                         .IsRequired()
