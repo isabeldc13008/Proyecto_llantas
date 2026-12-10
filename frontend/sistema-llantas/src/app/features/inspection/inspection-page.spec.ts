@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+﻿import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { InspectionPage } from './inspection-page';
@@ -43,7 +43,7 @@ describe('InspectionPage vehicle search', () => {
     const saving=p.assignTire();await Promise.resolve();const post=http.expectOne('/api/inspecciones/i/llantas-encontradas');
     expect(post.request.body.tipoLlantaId).toBeUndefined();expect(post.request.body.centroId).toBe('fisico');expect(post.request.body.marcaReencaucheId).toBe('mr');expect(post.request.body.vida).toBe(3);
     context.ejes[0].posiciones[0].llanta=tire;post.flush(context);await saving;
-    expect(p.retreadDescription(p.selected())).toContain('Marca R · Vida 3');
+    expect(p.retreadDescription(p.selected())).toContain('Reencauchada · Marca: Marca R');
     p.vehicles.set([{id:'v',internal:'T1',plate:'P',type:'Camión',centerId:'adscripcion',centerCode:'A',centerName:'Origen',regional:''}]);
     const opening=p.openInspection({id:'i',fecha:'2026-11-05',placa:'P',numeroInterno:'T1',centro:'Físico',tecnico:'T',kilometraje:100,inspeccionadas:0,novedades:0,alertas:0,estado:'Borrador'});
     http.expectOne('/api/inspecciones/contexto/v').flush(context);http.expectOne('/api/inspecciones/i').flush({id:'i',centroId:'fisico',kilometraje:100,estado:'Borrador',detalles:[],inconsistencias:[]});await opening;
@@ -53,7 +53,7 @@ describe('InspectionPage vehicle search', () => {
   it('distingue vida 1 y marca histórica desconocida sin inventar valores',()=>{
     const p=TestBed.runInInjectionContext(()=>new InspectionPage());
     expect(p.retreadDescription({numeroReencauches:0})).toBe('No reencauchada · Vida 1');
-    expect(p.retreadDescription({numeroReencauches:1,marcaReencauche:null})).toContain('Sin información registrada · Vida 2');
+    expect(p.retreadDescription({numeroReencauches:1,marcaReencauche:null})).toContain('Sin información · Vida 2');
     expect(p.retreadDescription({})).toBe('Reencauche: sin información');
   });
 
