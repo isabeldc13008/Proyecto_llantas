@@ -1,0 +1,128 @@
+# CI pipeline – build, test and validate
+# Runs on every push and PR to any branch
+trigger:
+  branches:
+    include:
+      - '*'
+pr:
+  branches:
+    include:
+      - '*'
+
+pool:
+  vmImage: windows-2022
+
+variables:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  ASPNETCORE_ENVIRONMENT: Development
+
+stages:
+  - stage: Backend
+    displayName: Backend – build & test
+    jobs:
+      - job: BackendCI
+        displayName: .NET build, test and migration check
+        steps:
+          - checkout: self
+
+          - task: UseDotNet@2
+            displayName: Use .NET SDK (global.json)
+            inputs:
+              useGlobalJson: true
+              workingDirectory: $(Build.SourcesDirectory)
+
+          - powershell: |
+              sqllocaldb start MSSQLLocalDB
+              if ($LASTEXITCODE -ne 0) { throw 'LocalDB failed to start' }
+            displayName: Start LocalDB
+            env:
+              TEST_SQL_CONNECTION: 'Server=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True'
+
+          - script: dotnet restore SistemaLlantas.slnx
+            displayName: Restore packages
+
+          - script: dotnet build SistemaLlantas.slnx --configuration Release --no-restore
+            displayName: Build (Release)
+
+          - script: >
+              dotnet test
+              backend/tests/SistemaLlantas.Application.Tests/SistemaLlantas.Application.Tests.csproj
+              --configuration Release --no-build
+              --logger trx --results-directory $(Agent.TempDirectory)/TestResults
+            displayName: Run application tests
+            env:
+              TEST_SQL_CONNECTION: 'Server=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True'
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: always()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '$(Agent.TempDirectory)/TestResults/**/*.trx'
+              failTaskOnFailedTests: true
+
+          - powershell: |
+              dotnet tool restore
+              if ($LASTEXITCODE -ne 0) { throw 'Tool restore failed' }
+              dotnet ef migrations has-pending-model-changes `
+                --project backend/src/SistemaLlantas.Infrastructure `
+                --startup-project backend/src/SistemaLlantas.Api `
+                --configuration Release --no-build
+              if ($LASTEXITCODE -ne 0) { throw 'Uncommitted migration changes detected' }
+              dotnet ef migrations script --idempotent `
+                --project backend/src/SistemaLlantas.Infrastructure `
+                --startup-project backend/src/SistemaLlantas.Api `
+                --configuration Release --no-build `
+                --output $(Build.ArtifactStagingDirectory)/database.sql
+              if ($LASTEXITCODE -ne 0) { throw 'Migration script generation failed' }
+            displayName: Verify migrations and generate SQL script
+
+          - script: >
+              dotnet publish backend/src/SistemaLlantas.Api
+              --configuration Release --no-build
+              --output $(Build.ArtifactStagingDirectory)/api
+            displayName: Publish API
+
+          - task: PublishBuildArtifacts@1
+            displayName: Upload api-and-migrations artifact
+            inputs:
+              PathtoPublish: $(Build.ArtifactStagingDirectory)
+              ArtifactName: api-and-migrations
+
+  - stage: Frontend
+    displayName: Frontend – build & test
+    dependsOn: []
+    pool:
+      vmImage: ubuntu-latest
+    jobs:
+      - job: FrontendCI
+        displayName: Angular build and unit tests
+        steps:
+          - checkout: self
+
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '22.x'
+            displayName: Use Node 22
+
+          - script: npm install -g pnpm@11.19.0
+            displayName: Install pnpm
+
+          - script: pnpm install --frozen-lockfile
+            workingDirectory: frontend/sistema-llantas
+            displayName: Install Angular dependencies
+
+          - script: pnpm test --watch=false --browsers=ChromeHeadless
+            workingDirectory: frontend/sistema-llantas
+            displayName: Run Angular unit tests
+
+          - script: pnpm build --configuration production
+            workingDirectory: frontend/sistema-llantas
+            displayName: Build Angular (production)
+
+          - task: PublishBuildArtifacts@1
+            displayName: Upload angular artifact
+            inputs:
+              PathtoPublish: frontend/sistema-llantas/dist/sistema-llantas/browser
+              ArtifactName: angular
