@@ -96,7 +96,9 @@ export class VehiclesPage implements OnInit {
     if (total <= 1) return [];
     const delta = 2;
     const pages: (number | '…')[] = [];
-    const add = (n: number) => { if (!pages.includes(n)) pages.push(n); };
+    const add = (n: number) => {
+      if (!pages.includes(n)) pages.push(n);
+    };
     add(1);
     for (let i = Math.max(2, cur - delta); i <= Math.min(total - 1, cur + delta); i++) add(i);
     add(total);
