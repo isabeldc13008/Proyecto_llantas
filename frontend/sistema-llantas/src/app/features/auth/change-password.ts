@@ -17,6 +17,7 @@ import { AuthService } from '../../core/auth/auth.service';
 export class ChangePassword {
  readonly auth=inject(AuthService);private router=inject(Router);
  actual='';nueva='';confirmacion='';error='';busy=false;
+ ngOnInit(){if(this.auth.entra.enabled())void this.router.navigateByUrl('/',{replaceUrl:true});}
  async save(){if(this.busy)return;this.error='';
   if(!this.actual||this.nueva.trim().length===0||this.nueva.length<8||this.nueva.length>256){this.error='Ingresa la contraseña actual y una nueva de 8 a 256 caracteres.';return}
   if(this.nueva===this.actual){this.error='La nueva contraseña debe ser diferente de la actual.';return}

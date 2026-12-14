@@ -188,7 +188,7 @@ export class AuthService {
     return this.validToken() && this.user() !== null;
   }
   requiereCambioClave() {
-    return this.user()?.requiereCambioClave === true;
+    return !this.entra.enabled() && this.user()?.requiereCambioClave === true;
   }
   async cambiarClave(actual: string, nueva: string, confirmacion: string) {
     await firstValueFrom(
