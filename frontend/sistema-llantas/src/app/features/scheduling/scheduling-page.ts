@@ -655,10 +655,17 @@ export class SchedulingPage implements OnInit {
     const d = new Date(v);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
+  calColor(estado: string): string {
+    const m: Record<string,string> = { 'En ejecución':'#16a34a', Vencida:'#dc2626', Cancelada:'#94a3b8', Finalizada:'#0ea5e9' };
+    return m[estado] ?? '#3b82f6';
+  }
   estadoBadge(estado: string): string {
     const map: Record<string, string> = {
-      Programada: 'badge-blue', 'En ejecución': 'badge-green',
-      Finalizada: 'badge-purple', Cancelada: 'badge-gray', Vencida: 'badge-red',
+      Programada: 'badge-blue',
+      'En ejecución': 'badge-green',
+      Finalizada: 'badge-purple',
+      Cancelada: 'badge-gray',
+      Vencida: 'badge-red',
     };
     return map[estado] ?? 'badge-gray';
   }

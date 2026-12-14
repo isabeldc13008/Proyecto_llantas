@@ -31,7 +31,7 @@
   }
  </section>
 }@else{<section class="calendar-list">@for(x of visibleRows();track x.id){
-<article [class]="'state-'+x.estado">
+<article [style.border-left-color]="calColor(x.estado)">
   <div class="cal-when"><b>{{date(x.inicio)}}</b><span>{{time(x.inicio)}}</span></div>
   <div class="cal-info">
     <b>{{x.vehiculo}}</b>
