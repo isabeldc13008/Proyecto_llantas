@@ -15,7 +15,7 @@
 <section class="workload"><h2>Carga del equipo</h2><div>@for(x of workload();track x.name){<article><b>{{x.name}}</b><span>{{x.count}} programadas · {{x.overdue}} vencidas</span></article>}</div></section>
 @if(modal()){
 <div class="overlay">
-<form (ngSubmit)="save()" role="dialog" aria-modal="true" aria-label="Programación" [attr.aria-busy]="saving()">
+<form class="schedule-form" (ngSubmit)="save()" role="dialog" aria-modal="true" aria-label="Programación" [attr.aria-busy]="saving()">
   <header>
     <div><small>PASO {{modalStep()}} DE 2</small><h2>{{form.id?'Editar':'Nueva'}} programación</h2></div>
     <button type="button" [disabled]="saving()" (click)="modal.set(false)" aria-label="Cerrar">×</button>
