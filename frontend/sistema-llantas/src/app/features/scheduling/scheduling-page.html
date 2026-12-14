@@ -1,5 +1,5 @@
 <app-maintenance-return [message]="maintenanceMessage"/><main class="schedule-page"><header class="hero"><div><p>PLANIFICACIÓN OPERATIVA</p><h1>Programación</h1><span>Organiza necesidades y asigna trabajo sin ejecutar operaciones físicas.</span></div>@if(canManage()){<div class="hero-actions"><button (click)="openMount()">Programar montaje / cambio de juego</button><button class="secondary" (click)="openNew()">Nueva programación</button><button (click)="openWizard()">Planificar varias</button></div>}</header>
-<section class="kpis"><article><span>Pendientes por programar</span><b>{{metrics().pending}}</b></article><article><span>Programadas hoy</span><b>{{metrics().today}}</b></article><article><span>Vencidas</span><b>{{metrics().overdue}}</b></article><article><span>Alta prioridad</span><b>{{metrics().high}}</b></article><article><span>Sin técnico</span><b>{{metrics().unassigned}}</b></article></section>
+<section class="kpis"><article [class.alert]="metrics().pending>0"><span>Pendientes por programar</span><b>{{metrics().pending}}</b></article><article><span>Programadas hoy</span><b>{{metrics().today}}</b></article><article [class.danger]="metrics().overdue>0"><span>Vencidas</span><b>{{metrics().overdue}}</b></article><article [class.alert]="metrics().high>0"><span>Alta prioridad</span><b>{{metrics().high}}</b></article><article [class.danger]="metrics().unassigned>0"><span>Sin técnico</span><b>{{metrics().unassigned}}</b></article></section>
 <nav class="tabs">@for(t of tabs;track t[0]){<button [class.active]="tab()===t[0]" (click)="setTab(t[0])">{{t[1]}}</button>}</nav>
 <app-data-table-toolbar [(search)]="search" placeholder="Placa / número interno" [filters]="filters()" [(values)]="filterValues" [collapsibleFilters]="true" (apply)="applyFilters()" (clear)="clear()"></app-data-table-toolbar>
 <div class="view-switch"><button [class.active]="view()==='list'" (click)="view.set('list')">Lista</button><button [class.active]="view()==='calendar'" (click)="view.set('calendar')">Calendario</button></div>@if(message()&&!modal()&&!wizard()&&!mountModal()){<p class="message page-message" role="status" aria-live="polite">{{message()}}</p>}
@@ -8,10 +8,38 @@
   @if(tab()==='Pendiente'){
    @for(n of needs();track n.id){<article><div class="when"><b>{{n.fechaOrigen|date:'dd MMM'}}</b></div><div class="work"><b>{{n.tipo}}</b><span>{{n.vehiculo}} · {{n.posicion||'Sin posición'}} · {{n.llanta||'Sin llanta'}}</span><small>{{n.origen}} · {{n.centro}}</small></div><div><b>{{n.prioridad}}</b><small>{{n.motivo}}</small></div></article>}@empty{<p class="empty">No hay necesidades pendientes.</p>}
   }@else{
-   @for(x of visibleRows();track x.id){<article><div class="when"><b>{{date(x.inicio)}}</b><span>{{time(x.inicio)}}</span></div><div class="work"><b>{{x.tipo}}</b>@if(x.grupoProgramacionId){<small>Trabajo {{x.grupoProgramacionId.slice(0,8)}} · cancelación conjunta</small>}<span>{{x.vehiculo}} · {{x.centro}}</span><small>Origen: {{x.origen}} @if(x.tieneSolapamiento){ · ⚠ Conflicto de horario}</small></div><div><b>{{x.tecnicoNombre}}</b><small>{{x.prioridad}} · {{x.estado}}</small></div>@if(canManage()&&!['Finalizada','Cancelada'].includes(x.estado)){<div class="row-actions">@if(x.tipo!=='Montaje'&&x.tipo!=='Reemplazar llanta'&&x.tipo!=='Cambio de juego'){<button (click)="edit(x)">Editar</button>}<button (click)="cancel(x)">Cancelar</button></div>}</article>}@empty{<p class="empty">No hay registros para mostrar.</p>}
+   @for(x of visibleRows();track x.id){
+   <article [class.overlap]="x.tieneSolapamiento">
+     <div class="sl-when"><b>{{date(x.inicio)}}</b><span>{{time(x.inicio)}}</span></div>
+     <div class="sl-work">
+       <b>{{x.tipo}}</b>
+       <span>{{x.vehiculo}} · {{x.centro}}</span>
+       <small>{{x.origen}}@if(x.grupoProgramacionId){ · Lote {{x.grupoProgramacionId.slice(0,8)}}}</small>
+       @if(x.tieneSolapamiento){<small style="color:#b45309">⚠ Conflicto de horario</small>}
+     </div>
+     <div class="sl-tech"><b>{{x.tecnicoNombre||'Sin asignar'}}</b><small>{{x.prioridad}}</small></div>
+     <div class="sl-state">
+       <span class="badge" [class]="'badge '+estadoBadge(x.estado)">{{x.estado}}</span>
+       @if(canManage()&&!['Finalizada','Cancelada'].includes(x.estado)){
+         <div class="row-actions">
+           @if(x.tipo!=='Montaje'&&x.tipo!=='Reemplazar llanta'&&x.tipo!=='Cambio de juego'){<button (click)="edit(x)">Editar</button>}
+           <button (click)="cancel(x)">Cancelar</button>
+         </div>
+       }
+     </div>
+   </article>}@empty{<p class="empty">No hay registros para mostrar.</p>}
   }
  </section>
-}@else{<section class="calendar">@for(x of visibleRows();track x.id){<article><time>{{date(x.inicio)}} · {{time(x.inicio)}}</time><b>{{x.vehiculo}}</b><span>{{x.tipo}} · {{x.tecnicoNombre}}</span><small>{{x.estado}}</small></article>}@empty{<p class="empty">No hay registros para mostrar.</p>}</section>}
+}@else{<section class="calendar-list">@for(x of visibleRows();track x.id){
+<article [class]="'state-'+x.estado">
+  <div class="cal-when"><b>{{date(x.inicio)}}</b><span>{{time(x.inicio)}}</span></div>
+  <div class="cal-info">
+    <b>{{x.vehiculo}}</b>
+    <span>{{x.tipo}} · {{x.centro}}</span>
+    <small>{{x.tecnicoNombre||'Sin técnico'}} · {{x.origen}}</small>
+  </div>
+  <span class="badge" [class]="'badge '+estadoBadge(x.estado)">{{x.estado}}</span>
+</article>}@empty{<p class="empty">No hay registros para mostrar.</p>}</section>}
 <section class="workload"><h2>Carga del equipo</h2><div>@for(x of workload();track x.name){<article><b>{{x.name}}</b><span>{{x.count}} programadas · {{x.overdue}} vencidas</span></article>}</div></section>
 @if(modal()){
 <div class="overlay">
