@@ -656,7 +656,12 @@ export class SchedulingPage implements OnInit {
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
   calColor(estado: string): string {
-    const m: Record<string,string> = { 'En ejecución':'#16a34a', Vencida:'#dc2626', Cancelada:'#94a3b8', Finalizada:'#0ea5e9' };
+    const m: Record<string, string> = {
+      'En ejecución': '#16a34a',
+      Vencida: '#dc2626',
+      Cancelada: '#94a3b8',
+      Finalizada: '#0ea5e9',
+    };
     return m[estado] ?? '#3b82f6';
   }
   estadoBadge(estado: string): string {
