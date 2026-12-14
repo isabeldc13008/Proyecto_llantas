@@ -72,8 +72,8 @@ export class SchedulingPage implements OnInit {
   mountModal = signal(false);
   mountStep = signal(1);
   modalStep = signal(1);
-  readonly selectedVehicleInfo = computed(() =>
-    this.vehicles().find((v) => v.id === this.form.vehicleId) ?? null,
+  readonly selectedVehicleInfo = computed(
+    () => this.vehicles().find((v) => v.id === this.form.vehicleId) ?? null,
   );
   isCenterLocked(): boolean {
     const v = this.selectedVehicleInfo();
@@ -87,16 +87,29 @@ export class SchedulingPage implements OnInit {
   }
   modalNext() {
     this.formError.set('');
-    const f = this.form, step = this.modalStep();
+    const f = this.form,
+      step = this.modalStep();
     if (step === 2 && !this.types.includes(f.tipo)) {
       this.formError.set('Selecciona un tipo de actividad válido.');
       return;
     }
     if (step === 3) {
-      if (!f.centroId) { this.formError.set('Selecciona un centro.'); return; }
-      if (!f.tecnicoUsuarioId) { this.formError.set('Selecciona un técnico.'); return; }
-      if (!f.inicio) { this.formError.set('Indica la fecha de inicio.'); return; }
-      if (!f.fin) { this.formError.set('Indica la fecha de fin.'); return; }
+      if (!f.centroId) {
+        this.formError.set('Selecciona un centro.');
+        return;
+      }
+      if (!f.tecnicoUsuarioId) {
+        this.formError.set('Selecciona un técnico.');
+        return;
+      }
+      if (!f.inicio) {
+        this.formError.set('Indica la fecha de inicio.');
+        return;
+      }
+      if (!f.fin) {
+        this.formError.set('Indica la fecha de fin.');
+        return;
+      }
     }
     this.modalStep.set(step + 1);
   }
