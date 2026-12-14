@@ -87,31 +87,11 @@ export class SchedulingPage implements OnInit {
   }
   modalNext() {
     this.formError.set('');
-    const f = this.form,
-      step = this.modalStep();
-    if (step === 2 && !this.types.includes(f.tipo)) {
+    if (!this.types.includes(this.form.tipo)) {
       this.formError.set('Selecciona un tipo de actividad válido.');
       return;
     }
-    if (step === 3) {
-      if (!f.centroId) {
-        this.formError.set('Selecciona un centro.');
-        return;
-      }
-      if (!f.tecnicoUsuarioId) {
-        this.formError.set('Selecciona un técnico.');
-        return;
-      }
-      if (!f.inicio) {
-        this.formError.set('Indica la fecha de inicio.');
-        return;
-      }
-      if (!f.fin) {
-        this.formError.set('Indica la fecha de fin.');
-        return;
-      }
-    }
-    this.modalStep.set(step + 1);
+    this.modalStep.set(2);
   }
   modalBack() {
     this.formError.set('');
