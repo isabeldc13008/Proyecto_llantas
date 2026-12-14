@@ -16,7 +16,7 @@
    }
    @else if(selected().key==='usuarios'){
     <div class="user-filters"><input [(ngModel)]="search" placeholder="Buscar usuario o nombre…"><select [(ngModel)]="roleFilter"><option value="">Todos los roles</option>@for(role of roles();track role.id){<option [value]="role.id">{{role.nombre}}</option>}</select><select [(ngModel)]="statusFilter"><option value="">Todos los estados</option><option value="activo">Activos</option><option value="inactivo">Inactivos</option></select><select [(ngModel)]="centerFilter"><option value="">Todos los centros</option>@for(center of centers();track center.id){<option [value]="center.id">{{center.nombre}}</option>}</select></div>
-    <div class="panel table"><table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Centros autorizados</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    <div class="panel table"><table><thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Centros autorizados</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
      @for(user of visibleUsers();track user.id){<tr><td><b>{{user.username}}</b></td><td>{{user.nombre}}</td><td>{{user.rol}}</td><td><small>{{user.accesoGlobal?'Todos (permiso global)':(user.centros.join(' · ')||'Sin centros asignados')}}</small></td><td><span class="status" [class.off]="!user.activo">{{user.activo?'Activo':'Inactivo'}}</span></td><td><button class="link" (click)="openUserDetails(user)">Ver detalle</button><button class="link" (click)="editUser(user)">Editar</button></td></tr>}
     </tbody></table></div>
    } @else {
@@ -51,12 +51,13 @@
    </fieldset>
   } @else if(selected().key==='usuarios'){
    <section class="user-section"><h3>Datos de cuenta</h3>
-    <label>Usuario<input [(ngModel)]="username" [disabled]="!!editingId"></label><label>Nombre<input [(ngModel)]="nombre"></label><label>{{editingId?'Nueva contraseña (opcional)':'Contraseña'}}<input type="password" [(ngModel)]="password"></label>
+    <label>Correo corporativo<input [(ngModel)]="username" [disabled]="!!editingId" type="email" placeholder="nombre@edinsa.com.co" autocomplete="off"></label><label>Nombre<input [(ngModel)]="nombre"></label>
+    <p class="muted">El acceso se realiza mediante inicio de sesión con Microsoft. No se requiere contraseña interna.</p>
    </section>
    <section class="user-section"><h3>Rol y accesos</h3><label>Rol<select [(ngModel)]="roleId"><option value="">Selecciona un rol</option>@for(role of roles();track role.id){<option [value]="role.id">{{role.nombre}}</option>}</select></label>
     <div class="role-access" aria-live="polite"><h4>Accesos del rol</h4>@if(roleId){<div class="access-chips">@for(module of modules(roleId);track module){<span>{{module}}</span>}@empty{<small>Sin módulos visibles</small>}</div>}@else{<p>Selecciona un rol para ver sus accesos.</p>}</div>
    </section>
-   <section class="user-section"><h3>Centros autorizados</h3><p>Define dónde puede consultar y operar. Sin centros, solo tendrá acceso operativo si su rol incluye alcance global.</p><fieldset class="center-list"><legend>Seleccionar centros</legend>@for(center of centers();track center.id){<label class="check-option"><input type="checkbox" [checked]="centerIds.includes(center.id)" (change)="toggleCenter(center.id,$any($event.target).checked)"><span>{{center.codigo}} · {{center.nombre}}</span></label>}</fieldset></section>
+   <section class="user-section"><h3>Centros autorizados</h3><p>Define dónde puede consultar y operar. Sin centros, solo tendrá acceso operativo si su rol incluye alcance global.</p><label class="center-search">Buscar centro<input [(ngModel)]="centerSearch" type="search" placeholder="Código o nombre…"></label><fieldset class="center-list"><legend>Seleccionar centros</legend>@for(center of filteredCenters();track center.id){<label class="check-option"><input type="checkbox" [checked]="centerIds.includes(center.id)" (change)="toggleCenter(center.id,$any($event.target).checked)"><span>{{center.codigo}} · {{center.nombre}}</span></label>}@empty{<p class="muted">Sin resultados.</p>}</fieldset></section>
    <section class="user-section"><h3>Estado de cuenta</h3>@if(editingId){<label class="check-option"><input type="checkbox" [(ngModel)]="active"> Cuenta activa</label>}@else{<p>La nueva cuenta se creará activa.</p>}</section>
   } @else {
    <label>Código<input [(ngModel)]="codigo" [readOnly]="autoCode() || !!editingId" [placeholder]="autoCode()?'Se generará al guardar':'Código funcional'"></label>@if(selected().key==='marcas'){<label>Abreviatura única (dos letras)<input [(ngModel)]="abreviatura" maxlength="2" pattern="[A-Za-z]{2}"></label>}<label>Nombre o valor<input [(ngModel)]="nombre" placeholder="Nombre descriptivo"></label>
