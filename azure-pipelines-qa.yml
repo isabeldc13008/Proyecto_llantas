@@ -1,0 +1,108 @@
+# Deploy pipeline – QA (qa branch)
+# Builds and deploys to Azure App Service GLLDAPWBPRBS
+#
+# PREREQUISITE: Create a Service Connection named "AzureServiceConnection-QA"
+# in Azure DevOps → Project Settings → Service connections (type: Azure Resource Manager)
+trigger:
+  branches:
+    include:
+      - qa
+pr: none
+
+pool:
+  vmImage: windows-latest
+
+variables:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  appName: GLLDAPWBPRBS
+  serviceConnection: AzureServiceConnection-QA
+
+stages:
+  - stage: Build
+    displayName: Build API + Angular (QA)
+    jobs:
+      - job: BuildJob
+        displayName: Build and package
+        steps:
+          - checkout: self
+
+          - task: UseDotNet@2
+            displayName: Use .NET SDK (global.json)
+            inputs:
+              useGlobalJson: true
+              workingDirectory: $(Build.SourcesDirectory)
+
+          - task: NodeTool@0
+            displayName: Use Node 22
+            inputs:
+              versionSpec: '22.x'
+
+          - script: npm install -g pnpm@11.19.0
+            displayName: Install pnpm
+
+          - script: pnpm install --frozen-lockfile
+            workingDirectory: frontend/sistema-llantas
+            displayName: Install Angular dependencies
+
+          - script: pnpm build --configuration production
+            workingDirectory: frontend/sistema-llantas
+            displayName: Build Angular (production)
+
+          - script: >
+              dotnet build backend/src/SistemaLlantas.Api/SistemaLlantas.Api.csproj
+              --configuration Release
+            displayName: Build API
+
+          - script: >
+              dotnet publish backend/src/SistemaLlantas.Api/SistemaLlantas.Api.csproj
+              --configuration Release --no-build
+              --output $(Build.ArtifactStagingDirectory)/qa-app
+              -p:UseAppHost=false
+            displayName: Publish API
+
+          - powershell: |
+              $browser = Join-Path $env:BUILD_SOURCESDIRECTORY 'frontend/sistema-llantas/dist/sistema-llantas/browser'
+              $package = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'qa-app'
+              if (!(Test-Path (Join-Path $browser 'index.html'))) { throw 'Angular index.html is missing.' }
+              New-Item -ItemType Directory -Force (Join-Path $package 'wwwroot') | Out-Null
+              Copy-Item (Join-Path $browser '*') (Join-Path $package 'wwwroot') -Recurse -Force
+              $development = Join-Path $package 'appsettings.Development.json'
+              if (Test-Path -LiteralPath $development) { Remove-Item -LiteralPath $development }
+              $required = @('web.config','SistemaLlantas.Api.dll','SistemaLlantas.Api.deps.json',
+                            'SistemaLlantas.Api.runtimeconfig.json','appsettings.json',
+                            'appsettings.QA.json','wwwroot/index.html')
+              foreach ($file in $required) {
+                if (!(Test-Path (Join-Path $package $file))) { throw "Package is missing $file" }
+              }
+            displayName: Include Angular in API package and validate QA files
+
+          - powershell: ./scripts/Test-QaPackage.ps1 -PackagePath $(Build.ArtifactStagingDirectory)/qa-app
+            displayName: Smoke test QA startup (no SQL)
+
+          - task: PublishBuildArtifacts@1
+            displayName: Upload qa-app artifact
+            inputs:
+              PathtoPublish: $(Build.ArtifactStagingDirectory)/qa-app
+              ArtifactName: qa-app
+
+  - stage: Deploy
+    displayName: Deploy to QA
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/qa'))
+    jobs:
+      - deployment: DeployQA
+        displayName: Deploy to Azure App Service GLLDAPWBPRBS
+        environment: QA
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureWebApp@1
+                  displayName: Deploy to GLLDAPWBPRBS
+                  inputs:
+                    azureSubscription: $(serviceConnection)
+                    appType: webApp
+                    appName: $(appName)
+                    package: $(Pipeline.Workspace)/qa-app
+                    deploymentMethod: auto
