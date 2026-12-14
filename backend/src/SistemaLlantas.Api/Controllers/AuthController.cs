@@ -39,9 +39,15 @@ public sealed class AuthController(LlantasDbContext db,IConfiguration config):Co
             ??string.Empty).Trim().ToLowerInvariant();
         if(string.IsNullOrEmpty(email))
             return Unauthorized(new { code="email_missing", message="El token Microsoft no incluye el correo del usuario." });
-        var user=await db.UsuariosSistema.AsNoTracking().AsSplitQuery().Include(x=>x.Centros).ThenInclude(x=>x.Centro).Include(x=>x.Rol).ThenInclude(x=>x.Permisos).ThenInclude(x=>x.Permiso).SingleOrDefaultAsync(x=>x.Username==email&&x.Activo&&x.Rol.Activo,ct);
+        // Busca primero por correo exacto; si no hay coincidencia intenta por la parte local
+        // para cubrir el caso donde el login corporativo es @postobon.com pero el registro es @edinsa.com.co.
+        var localPart=email.Contains('@')?email[..email.IndexOf('@')]:"";
+        var query=db.UsuariosSistema.AsNoTracking().AsSplitQuery().Include(x=>x.Centros).ThenInclude(x=>x.Centro).Include(x=>x.Rol).ThenInclude(x=>x.Permisos).ThenInclude(x=>x.Permiso);
+        var user=await query.SingleOrDefaultAsync(x=>x.Username==email&&x.Activo&&x.Rol.Activo,ct);
+        if(user is null&&!string.IsNullOrEmpty(localPart))
+            user=await query.SingleOrDefaultAsync(x=>x.Username.StartsWith(localPart+"@")&&x.Activo&&x.Rol.Activo,ct);
         if(user is null)
-            return Unauthorized(new { code="user_not_found", message=$"No existe un usuario activo con el correo {email}. Contacta al administrador para que te asigne acceso." });
+            return Unauthorized(new { code="user_not_found", message=$"No existe un usuario activo registrado con el correo {email}. Contacta al administrador para que te asigne acceso." });
         var claims=new List<Claim>{new(JwtRegisteredClaimNames.Sub,user.Id.ToString()),new(ClaimTypes.NameIdentifier,user.Id.ToString()),new("username",user.Username),new(ClaimTypes.Name,user.Nombre),new(ClaimTypes.Role,user.Rol.Codigo),new("rol_nombre",user.Rol.Nombre)};
         claims.Add(new(EntraAuthentication.TenantClaim,entra.Principal.FindFirstValue("tid")!));
         claims.Add(new(EntraAuthentication.ObjectClaim,entra.Principal.FindFirstValue("oid")!));
