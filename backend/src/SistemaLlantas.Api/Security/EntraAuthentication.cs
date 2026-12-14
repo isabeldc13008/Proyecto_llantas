@@ -94,7 +94,7 @@ public static class EntraAuthentication
             OnMessageReceived=context=>{
                 // Never fall back to the internal Authorization bearer for Entra validation.
                 var values=context.Request.Headers[Header];
-                if(values.Count==0 && context.Request.Path.Equals("/api/auth/login")
+                if(values.Count==0 && (context.Request.Path.Equals("/api/auth/login")||context.Request.Path.Equals("/api/auth/login-entra"))
                     && context.Request.Headers.TryGetValue("Authorization",out var standard))
                     values=standard;
                 if(values.Count!=1||!values[0]!.StartsWith("Bearer ",StringComparison.OrdinalIgnoreCase))context.NoResult();

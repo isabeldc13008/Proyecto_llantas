@@ -22,6 +22,35 @@ public sealed class AuthController(LlantasDbContext db,IConfiguration config):Co
         enabled=EntraAuthentication.Enabled(config),mode=EntraAuthentication.Enabled(config)?"EntraThenLocal":"Local",clientId=config["Entra:ClientId"],tenantId=config["Entra:TenantId"],
         scope=config["Entra:Scope"],redirectUri=config["Entra:RedirectUri"],postLogoutRedirectUri=config["Entra:PostLogoutRedirectUri"]
     });
+    [AllowAnonymous,HttpPost("login-entra")]
+    public async Task<ActionResult<LoginResponse>> LoginEntra(CancellationToken ct)
+    {
+        if(!EntraAuthentication.Enabled(config))
+            return BadRequest(new { code="entra_not_enabled", message="El inicio de sesión con Microsoft no está configurado." });
+        var entra=await HttpContext.AuthenticateAsync(EntraAuthentication.Scheme);
+        if(!entra.Succeeded)
+            return Unauthorized(new { code=entra.Failure is null ? "entra_token_rejected" : EntraAuthentication.AuthenticationFailureCode(entra.Failure), message="La autenticación Microsoft Entra fue rechazada por la API." });
+        var identityFailure=EntraAuthentication.DelegatedIdentityFailure(entra.Principal!,config);
+        if(identityFailure is not null)
+            return Unauthorized(new { code=identityFailure, message="La identidad Microsoft Entra no está autorizada." });
+        var email=(entra.Principal!.FindFirstValue("preferred_username")
+            ??entra.Principal.FindFirstValue("upn")
+            ??entra.Principal.FindFirstValue("email")
+            ??string.Empty).Trim().ToLowerInvariant();
+        if(string.IsNullOrEmpty(email))
+            return Unauthorized(new { code="email_missing", message="El token Microsoft no incluye el correo del usuario." });
+        var user=await db.UsuariosSistema.AsNoTracking().AsSplitQuery().Include(x=>x.Centros).ThenInclude(x=>x.Centro).Include(x=>x.Rol).ThenInclude(x=>x.Permisos).ThenInclude(x=>x.Permiso).SingleOrDefaultAsync(x=>x.Username==email&&x.Activo&&x.Rol.Activo,ct);
+        if(user is null)
+            return Unauthorized(new { code="user_not_found", message=$"No existe un usuario activo con el correo {email}. Contacta al administrador para que te asigne acceso." });
+        var claims=new List<Claim>{new(JwtRegisteredClaimNames.Sub,user.Id.ToString()),new(ClaimTypes.NameIdentifier,user.Id.ToString()),new("username",user.Username),new(ClaimTypes.Name,user.Nombre),new(ClaimTypes.Role,user.Rol.Codigo),new("rol_nombre",user.Rol.Nombre)};
+        claims.Add(new(EntraAuthentication.TenantClaim,entra.Principal.FindFirstValue("tid")!));
+        claims.Add(new(EntraAuthentication.ObjectClaim,entra.Principal.FindFirstValue("oid")!));
+        claims.AddRange(user.Centros.Where(x=>x.Activo && x.Centro.Activo).Select(x=>new Claim("centro_id",x.CentroId.ToString())));
+        claims.AddRange(user.Rol.Permisos.Where(x=>x.Permiso.Activo).Select(x=>new Claim("permiso",x.Permiso.Codigo)));
+        var key=config["Jwt:Key"]??throw new InvalidOperationException("Jwt:Key no configurada.");var expires=DateTime.UtcNow.AddHours(8);
+        var token=new JwtSecurityToken(config["Jwt:Issuer"],config["Jwt:Audience"],claims,expires:expires,signingCredentials:new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),SecurityAlgorithms.HmacSha256));
+        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token),expires,user.Nombre,user.Username,user.Rol.Codigo,user.Rol.Nombre,Initials(user.Nombre),claims.Where(x=>x.Type=="permiso").Select(x=>x.Value).ToArray(),user.Centros.Where(x=>x.Activo && x.Centro.Activo).Select(x=>x.CentroId).ToArray(),claims.Any(x=>x.Type=="permiso"&&x.Value=="centros.ver_todos"),false);
+    }
     [AllowAnonymous,HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest request,CancellationToken ct)
     {

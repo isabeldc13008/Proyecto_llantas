@@ -29,6 +29,23 @@ export class AuthService {
    if(generation===this.generation&&this.validToken())this.user.set(user);
   }catch{if(generation===this.generation)this.clearSession();}
  }
+ async loginWithEntra():Promise<boolean>{
+  this.clearSession();this.loginError.set('');const generation=this.generation;
+  const microsoftReady=await this.entra.ensureAuthenticated();
+  if(!microsoftReady){this.loginError.set(this.entra.error()||'No se pudo validar la sesión Microsoft.');return false;}
+  try{
+   const accessToken=await this.entra.accessToken();
+   const response=await firstValueFrom(this.http.post<LoginResponse>('/api/auth/login-entra',null,{headers:{Authorization:`Bearer ${accessToken}`}}));
+   if(generation!==this.generation)return false;
+   this.entraIdentity=this.entra.identity();
+   this.token=response.accessToken;this.expiresAt=Date.parse(response.expiresAt);
+   if(!this.token||!(this.expiresAt>Date.now()))throw new Error('Sesión inválida.');
+   const user=await firstValueFrom(this.http.get<AuthUser>('/api/auth/me'));
+   if(generation!==this.generation||!this.validToken())return false;
+   localStorage.setItem(this.sessionKey,JSON.stringify({accessToken:this.token,expiresAt:response.expiresAt,entraIdentity:this.entraIdentity}));
+   this.user.set(user);return true;
+  }catch(error:any){if(generation===this.generation){this.clearSession();this.loginError.set(error?.error?.message??'No fue posible iniciar sesión con Microsoft.');}return false;}
+ }
  async login(username:string,password:string){
   this.clearSession();this.loginError.set('');const generation=this.generation;
   const microsoftReady=this.entra.enabled()?await this.entra.ensureAuthenticated():true;

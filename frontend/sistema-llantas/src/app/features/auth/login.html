@@ -16,33 +16,23 @@
         <img class="brand-logo" src="assets/branding/logo-edinsa-2.png" alt="EDINSA" width="156" height="64">
         <p class="product-name">Sistema Llantas</p>
         <h1 id="login-title">Bienvenido</h1>
-        <p class="intro">Inicia sesión para continuar</p>
+        <p class="intro">Inicia sesión con tu cuenta corporativa para continuar</p>
       </header>
-      @if(auth.entra.enabled()){
-        <p role="status">1. Microsoft {{auth.entra.authenticated()?'✓':''}} · 2. Acceso interno</p>
-        @if(auth.entra.error()){<p class="error" role="alert">{{auth.entra.error()}}</p>}
-        @if(!auth.entra.authenticated()){
-          <button type="button" class="primary login-button" [disabled]="auth.entra.busy()" (click)="auth.entra.signIn()">Iniciar sesión con Microsoft</button>
-        }
+      @if(auth.entra.error()){
+        <p class="error" role="alert">{{auth.entra.error()}}</p>
       }
-      @if(!auth.entra.enabled() || auth.entra.authenticated()){
-      <form (ngSubmit)="submit()" [formGroup]="form">
-        <label for="login-username">Usuario</label>
-        <input id="login-username" formControlName="username" autocomplete="username">
-        <label for="login-password">Contraseña</label>
-        <div class="password">
-          <input id="login-password" [type]="showPassword?'text':'password'" formControlName="password" autocomplete="current-password">
-          <button type="button" (click)="showPassword=!showPassword" [attr.aria-label]="showPassword?'Ocultar contraseña':'Mostrar contraseña'" [attr.aria-pressed]="showPassword">{{showPassword?'Ocultar':'Ver'}}</button>
-        </div>
-        @if(error || auth.loginError()){
-          <p class="error" role="alert">{{error || auth.loginError()}}</p>
-        }
-        <button type="submit" class="primary login-button">Iniciar sesión <span aria-hidden="true">→</span></button>
-        <small class="access-note">GLLD administra tu acceso y tus permisos.</small>
-      </form>
+      @if(auth.loginError()){
+        <p class="error" role="alert">{{auth.loginError()}}</p>
+      }
+      @if(busy){
+        <p role="status" class="login-status">Verificando tu acceso…</p>
+      } @else {
+        <button type="button" class="primary login-button" [disabled]="auth.entra.busy()" (click)="auth.entra.signIn()">
+          <svg class="ms-logo" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+          Iniciar sesión con Microsoft
+        </button>
       }
     </div>
     <footer class="login-footer"><span class="footer-mark" aria-hidden="true"></span>Inventario · Inspecciones · Trazabilidad</footer>
   </div>
 </section>
-
