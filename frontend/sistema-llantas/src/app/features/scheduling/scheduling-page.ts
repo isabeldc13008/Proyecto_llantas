@@ -71,12 +71,25 @@ export class SchedulingPage implements OnInit {
   form = this.emptyForm();
   mountModal = signal(false);
   mountStep = signal(1);
+  modalStep = signal(1);
   readonly selectedVehicleInfo = computed(
     () => this.vehicles().find((v) => v.id === this.form.vehicleId) ?? null,
   );
   isCenterLocked(): boolean {
     const v = this.selectedVehicleInfo();
     return !!v && v.sGrupoOperativo !== 'T1';
+  }
+  modalNext() {
+    this.formError.set('');
+    if (!this.types.includes(this.form.tipo)) {
+      this.formError.set('Selecciona un tipo de actividad válido.');
+      return;
+    }
+    this.modalStep.set(2);
+  }
+  modalBack() {
+    this.formError.set('');
+    this.modalStep.set(1);
   }
   mountVehicle = signal<VehicleDetail | null>(null);
   mountRows: MountAssignment[] = [];
@@ -336,6 +349,7 @@ export class SchedulingPage implements OnInit {
     this.createKey = crypto.randomUUID();
     this.formError.set('');
     this.message.set('');
+    this.modalStep.set(1);
     this.modal.set(true);
   }
   edit(x: Schedule) {

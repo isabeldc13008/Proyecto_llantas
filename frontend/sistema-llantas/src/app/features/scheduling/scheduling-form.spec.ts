@@ -118,6 +118,7 @@ describe('Formulario de Programación', () => {
   it('informa cuando el centro no tiene técnicos', () => {
     c.form.centroId = 'sin-tecnicos';
     c.modal.set(true);
+    c.modalStep.set(2);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('form').textContent).toContain(
       'No hay técnicos activos',

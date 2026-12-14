@@ -17,27 +17,50 @@
 <div class="overlay">
 <form class="schedule-form" (ngSubmit)="save()" role="dialog" aria-modal="true" aria-label="Programación" [attr.aria-busy]="saving()">
   <header>
-    <h2>{{form.id?'Editar':'Nueva'}} programación</h2>
+    <div>
+      <small>PASO {{modalStep()}} DE 2</small>
+      <h2>{{form.id?'Editar':'Nueva'}} programación</h2>
+    </div>
     <button type="button" [disabled]="saving()" (click)="modal.set(false)" aria-label="Cerrar">×</button>
   </header>
-  <div class="sf-grid">
-    <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [value]="form.vehicleId" (valueChange)="pickVehicle($event)"/>
-    <app-single-select-filter label="Tipo de actividad" [clearable]="false" [options]="typeOptions" [value]="form.tipo" (valueChange)="changeType($event)"/>
-    <app-single-select-filter label="Centro" [options]="centerOptions()" [value]="form.centroId" [disabled]="isCenterLocked()" (valueChange)="changeCenter($event)"/>
-    <app-single-select-filter label="Técnico" [disabled]="!form.centroId" [options]="technicianOptions()" [value]="form.tecnicoUsuarioId" (valueChange)="form.tecnicoUsuarioId=$event"/>
-    @if(form.centroId&&!technicianOptions().length){<p class="sf-warn sf-span2" role="status">No hay técnicos activos en este centro.</p>}
-    @if(isCenterLocked()){<p class="sf-hint sf-span2">Centro fijo: vehículo T2 se programa en su propio centro.</p>}
-    <label>Inicio<input name="start" type="datetime-local" [(ngModel)]="form.inicio"></label>
-    <label>Fin<input name="end" type="datetime-local" [(ngModel)]="form.fin"></label>
-    <app-single-select-filter label="Prioridad" [clearable]="false" [options]="priorityOptions" [value]="form.prioridad" (valueChange)="form.prioridad=$event"/>
-    <app-single-select-filter label="Origen" [clearable]="false" [options]="originOptions" [value]="form.origen" (valueChange)="form.origen=$event"/>
-    <label class="sf-span2">Observaciones (opcional)<textarea name="notes" [(ngModel)]="form.observaciones" rows="2" maxlength="1000"></textarea></label>
+  <nav class="steps" aria-label="Pasos del formulario">
+    <span [class.current]="modalStep()===1">1 Vehículo y tipo</span>
+    <span [class.current]="modalStep()===2">2 Asignación y fecha</span>
+  </nav>
+  <div class="sf-body">
+    @if(modalStep()===1){
+      <div class="sf-grid">
+        <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [value]="form.vehicleId" (valueChange)="pickVehicle($event)"/>
+        <app-single-select-filter label="Tipo de actividad" [clearable]="false" [options]="typeOptions" [value]="form.tipo" (valueChange)="changeType($event)"/>
+        <app-single-select-filter label="Prioridad" [clearable]="false" [options]="priorityOptions" [value]="form.prioridad" (valueChange)="form.prioridad=$event"/>
+        <app-single-select-filter label="Origen" [clearable]="false" [options]="originOptions" [value]="form.origen" (valueChange)="form.origen=$event"/>
+      </div>
+      @if(selectedVehicleInfo(); as v){
+        <p class="sf-hint">{{v.placa}} · {{v.numeroInterno}} · {{v.centro}}@if(v.sGrupoOperativo){ · Grupo {{v.sGrupoOperativo}}}</p>
+      }
+    }
+    @if(modalStep()===2){
+      <div class="sf-grid">
+        <app-single-select-filter label="Centro" [options]="centerOptions()" [value]="form.centroId" [disabled]="isCenterLocked()" (valueChange)="changeCenter($event)"/>
+        <app-single-select-filter label="Técnico" [disabled]="!form.centroId" [options]="technicianOptions()" [value]="form.tecnicoUsuarioId" (valueChange)="form.tecnicoUsuarioId=$event"/>
+        @if(form.centroId&&!technicianOptions().length){<p class="sf-warn sf-span2" role="status">No hay técnicos activos en este centro.</p>}
+        @if(isCenterLocked()){<p class="sf-hint sf-span2">Centro fijo: vehículo T2 se programa en su propio centro.</p>}
+        <label>Inicio<input name="start" type="datetime-local" [(ngModel)]="form.inicio"></label>
+        <label>Fin<input name="end" type="datetime-local" [(ngModel)]="form.fin"></label>
+        <label class="sf-span2">Observaciones (opcional)<textarea name="notes" [(ngModel)]="form.observaciones" rows="2" maxlength="1000"></textarea></label>
+      </div>
+    }
   </div>
   <div class="form-actions">
     @if(formError()){<p class="message form-error" role="alert" aria-live="assertive">{{formError()}}</p>}
     <footer>
-      <button type="button" [disabled]="saving()" (click)="modal.set(false)">Cancelar</button>
-      <button class="primary" [disabled]="saving()">{{saving()?'Guardando…':'Guardar programación'}}</button>
+      @if(modalStep()===1){
+        <button type="button" [disabled]="saving()" (click)="modal.set(false)">Cancelar</button>
+        <button type="button" class="primary" [disabled]="saving()" (click)="modalNext()">Continuar →</button>
+      }@else{
+        <button type="button" [disabled]="saving()" (click)="modalBack()">← Atrás</button>
+        <button class="primary" [disabled]="saving()">{{saving()?'Guardando…':'Guardar programación'}}</button>
+      }
     </footer>
   </div>
 </form>
