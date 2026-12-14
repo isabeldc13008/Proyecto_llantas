@@ -6,6 +6,7 @@ namespace SistemaLlantas.Api.Security;
 public sealed class LocalPasswordChangeMiddleware(RequestDelegate next)
 {
     public static bool EsLocal(IConfiguration config) =>
+        !EntraAuthentication.Enabled(config) &&
         string.Equals(config["Authentication:Mode"] ?? "Local", "Local", StringComparison.OrdinalIgnoreCase);
 
     public async Task InvokeAsync(HttpContext context, IConfiguration config)
