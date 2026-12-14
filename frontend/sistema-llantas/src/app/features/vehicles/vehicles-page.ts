@@ -33,6 +33,7 @@ export class VehiclesPage implements OnInit {
   private readonly catalogs = inject(CatalogsApi);
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
+
   readonly vehicles = signal<VehicleSummary[]>([]);
   readonly configurations = signal<VehicleConfiguration[]>([]);
   readonly centers = signal<CatalogItem[]>([]);
@@ -42,9 +43,12 @@ export class VehiclesPage implements OnInit {
   readonly totalItems = signal(0);
   readonly totalPages = signal(0);
   readonly currentPage = signal(1);
-  readonly pageSize = 10;
+  readonly pageSize = signal(10);
+  showModels = false;
+
   search = '';
   groupFilter = '';
+  centerFilter = '';
   showForm = false;
   showConfiguration = false;
   editing = false;
@@ -53,6 +57,7 @@ export class VehiclesPage implements OnInit {
   selectedPosition = signal<VehiclePosition | null>(null);
   form: VehicleInput = this.blank();
   configurationForm: VehicleConfigurationInput = this.blankConfiguration();
+
   readonly diagram = computed<DiagramAxle[]>(
     () =>
       this.selected()?.ejes.map((e) => ({
@@ -83,7 +88,28 @@ export class VehiclesPage implements OnInit {
       ? Math.round((this.covered() * 1000) / this.positions().length) / 10
       : null,
   );
-  readonly pages = computed(() => Array.from({ length: this.totalPages() }, (_, i) => i + 1));
+
+  /** Paginación tipo ventana: prev · 1 … cur-2 cur-1 [cur] cur+1 cur+2 … last · next */
+  readonly paginationWindow = computed(() => {
+    const total = this.totalPages();
+    const cur = this.currentPage();
+    if (total <= 1) return [];
+    const delta = 2;
+    const pages: (number | '…')[] = [];
+    const add = (n: number) => { if (!pages.includes(n)) pages.push(n); };
+    add(1);
+    for (let i = Math.max(2, cur - delta); i <= Math.min(total - 1, cur + delta); i++) add(i);
+    add(total);
+    const result: (number | '…')[] = [];
+    let prev = 0;
+    for (const p of pages as number[]) {
+      if (prev && p - prev > 1) result.push('…');
+      result.push(p);
+      prev = p;
+    }
+    return result;
+  });
+
   async ngOnInit() {
     await this.reload();
     const [cfg, centers] = await Promise.all([
@@ -93,12 +119,13 @@ export class VehiclesPage implements OnInit {
     this.configurations.set(cfg);
     this.centers.set(centers);
   }
-  async reload(page = this.currentPage()) {
+
+  async reload(page = 1) {
     this.loading.set(true);
     this.currentPage.set(page);
     try {
       const p = await firstValueFrom(
-        this.api.list(this.search, this.groupFilter, page, this.pageSize),
+        this.api.list(this.search, this.groupFilter, this.centerFilter, page, this.pageSize()),
       );
       this.vehicles.set(p.items);
       this.totalItems.set(p.totalItems);
@@ -109,6 +136,11 @@ export class VehiclesPage implements OnInit {
       this.loading.set(false);
     }
   }
+
+  onPageSizeChange() {
+    this.reload(1);
+  }
+
   async open(id: string) {
     try {
       this.selected.set(await firstValueFrom(this.api.get(id)));
@@ -118,24 +150,30 @@ export class VehiclesPage implements OnInit {
       this.message.set('No fue posible cargar el detalle del vehículo.');
     }
   }
+
   closeDetail() {
     this.selected.set(null);
     this.selectedPosition.set(null);
   }
+
   groupLabel(group: string | null) {
     return group === 'T1' || group === 'T2' ? group : 'Sin clasificar';
   }
+
   selectDiagram(p: { id: string | number }) {
     this.selectedPosition.set(this.positions().find((x) => x.id === p.id) ?? null);
   }
+
   openTire(id: string) {
     void this.router.navigate(['/llantas'], { queryParams: { llantaId: id } });
   }
+
   newVehicle() {
     this.editing = false;
     this.form = this.blank();
     this.showForm = true;
   }
+
   edit() {
     const v = this.selected();
     if (!v) return;
@@ -152,6 +190,7 @@ export class VehiclesPage implements OnInit {
     };
     this.showForm = true;
   }
+
   async save() {
     try {
       const v =
@@ -166,10 +205,12 @@ export class VehiclesPage implements OnInit {
       this.message.set(e?.error?.detail ?? e?.error?.title ?? 'No se pudo guardar el vehículo.');
     }
   }
+
   newConfiguration() {
     this.configurationForm = this.blankConfiguration();
     this.showConfiguration = true;
   }
+
   addAxle() {
     const order = this.configurationForm.ejes.length + 1;
     this.configurationForm.ejes.push({
@@ -180,10 +221,12 @@ export class VehiclesPage implements OnInit {
     });
     this.addPosition(this.configurationForm.ejes.length - 1);
   }
+
   removeAxle(index: number) {
     this.configurationForm.ejes.splice(index, 1);
     this.renumberConfiguration();
   }
+
   addPosition(axleIndex: number) {
     const axle = this.configurationForm.ejes[axleIndex];
     const order = axle.posiciones.length + 1;
@@ -194,10 +237,12 @@ export class VehiclesPage implements OnInit {
       orden: order,
     });
   }
+
   removePosition(axleIndex: number, index: number) {
     this.configurationForm.ejes[axleIndex].posiciones.splice(index, 1);
     this.renumberConfiguration();
   }
+
   async saveConfiguration() {
     try {
       const created = await firstValueFrom(this.api.createConfiguration(this.configurationForm));
@@ -211,6 +256,7 @@ export class VehiclesPage implements OnInit {
       );
     }
   }
+
   preview(): DiagramAxle[] {
     const cfg = this.configurations().find((x) => x.id === this.form.configuracionVehiculoId);
     return (
@@ -227,9 +273,11 @@ export class VehiclesPage implements OnInit {
       })) ?? []
     );
   }
+
   configurationPositionCount(configuration: VehicleConfiguration) {
     return configuration.ejes.reduce((total, eje) => total + eje.posiciones.length, 0);
   }
+
   private blank(): VehicleInput {
     return {
       numeroInterno: '',
@@ -241,9 +289,11 @@ export class VehiclesPage implements OnInit {
       estado: 'Activo',
     };
   }
+
   private blankConfiguration(): VehicleConfigurationInput {
     return { codigo: '', nombre: '', tipoVehiculo: '', ejes: [] };
   }
+
   private renumberConfiguration() {
     this.configurationForm.ejes.forEach((e, ei) => {
       e.orden = ei + 1;

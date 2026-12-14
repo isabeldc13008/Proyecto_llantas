@@ -6,43 +6,77 @@
       <span class="page-breadcrumb">FLOTA · CONFIGURACIÓN OPERATIVA</span>
       <h1 class="page-title">Vehículos</h1>
     </div>
-    @if(auth.has('vehiculos.administrar')){
     <div class="page-header__actions">
-      <button class="btn btn--ghost" (click)="newConfiguration()">Modelos</button>
-      <button class="btn btn--primary" (click)="newVehicle()">+ Nuevo vehículo</button>
-    </div>}
+      @if(configurations().length){
+        <button class="btn btn--ghost" (click)="showModels=!showModels">
+          {{showModels?'Ocultar':'Ver'}} modelos ({{configurations().length}})
+        </button>
+      }
+      @if(auth.has('vehiculos.administrar')){
+        <button class="btn btn--ghost" (click)="newConfiguration()">+ Modelo</button>
+        <button class="btn btn--primary" (click)="newVehicle()">+ Nuevo vehículo</button>
+      }
+    </div>
   </header>
 
   @if(message()){<p class="alert-banner">{{message()}}</p>}
 
+  <!-- MODELOS COLAPSABLE -->
+  @if(showModels && configurations().length){
+  <section class="models-panel">
+    <div class="models-panel__grid">
+      @for(c of configurations(); track c.id){
+      <article class="model-card">
+        <span class="model-card__code">{{c.codigo}}</span>
+        <strong>{{c.nombre}}</strong>
+        <small>{{c.tipoVehiculo}} · {{c.ejes.length}} ejes · {{configurationPositionCount(c)}} posiciones</small>
+      </article>
+      }
+    </div>
+  </section>}
+
   <!-- STATS BAR -->
   <div class="stats-bar">
     <div class="stat-pill">
-      <span class="stat-pill__label">Total</span>
+      <span class="stat-pill__label">Total vehículos</span>
       <strong class="stat-pill__value">{{totalItems()}}</strong>
     </div>
     <div class="stat-pill stat-pill--accent">
       <span class="stat-pill__label">Esta página</span>
       <strong class="stat-pill__value">{{vehicles().length}}</strong>
     </div>
+    @if(loading()){<span class="loading-pill">Cargando…</span>}
   </div>
 
   <!-- TOOLBAR -->
   <div class="toolbar">
     <div class="toolbar__search">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input [(ngModel)]="search" (keyup.enter)="reload(1)" placeholder="Buscar placa, interno, tipo…">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input [(ngModel)]="search" (keyup.enter)="reload(1)" placeholder="Placa, interno, tipo…">
     </div>
+    <div class="toolbar__sep"></div>
     <select class="toolbar__select" [(ngModel)]="groupFilter" (ngModelChange)="reload(1)">
       <option value="">Todos los grupos</option>
       <option value="T1">T1</option>
       <option value="T2">T2</option>
     </select>
+    <select class="toolbar__select" [(ngModel)]="centerFilter" (ngModelChange)="reload(1)">
+      <option value="">Todos los centros</option>
+      @for(c of centers(); track c.id){
+        <option [value]="c.id">{{c.codigo}} · {{c.nombre}}</option>
+      }
+    </select>
     <button class="btn btn--ghost" (click)="reload(1)">Buscar</button>
-    @if(auth.has('vehiculos.administrar')&&configurations().length){
-    <button class="btn btn--ghost toolbar__cfg" (click)="newConfiguration()">
-      {{configurations().length}} configs
-    </button>}
+    <div class="toolbar__sep"></div>
+    <label class="toolbar__pagesize">
+      <span>Por página</span>
+      <select [(ngModel)]="pageSize" (ngModelChange)="onPageSizeChange()">
+        <option [ngValue]="10">10</option>
+        <option [ngValue]="25">25</option>
+        <option [ngValue]="50">50</option>
+        <option [ngValue]="100">100</option>
+      </select>
+    </label>
   </div>
 
   <!-- TABLE -->
@@ -98,12 +132,16 @@
       </tbody>
     </table>
 
-    <!-- PAGINATION -->
+    <!-- PAGINACIÓN VENTANA -->
     @if(totalPages()>1){
     <div class="pagination">
       <button class="pagination__btn" (click)="reload(currentPage()-1)" [disabled]="currentPage()===1">‹ Anterior</button>
-      @for(p of pages(); track p){
-        <button class="pagination__btn" [class.pagination__btn--active]="p===currentPage()" (click)="reload(p)">{{p}}</button>
+      @for(p of paginationWindow(); track $index){
+        @if(p==='…'){
+          <span class="pagination__ellipsis">…</span>
+        } @else {
+          <button class="pagination__btn" [class.pagination__btn--active]="p===currentPage()" (click)="reload(+p)">{{p}}</button>
+        }
       }
       <button class="pagination__btn" (click)="reload(currentPage()+1)" [disabled]="currentPage()===totalPages()">Siguiente ›</button>
       <span class="pagination__info">Página {{currentPage()}} de {{totalPages()}} · {{totalItems()}} vehículos</span>
@@ -112,7 +150,7 @@
 
 </div>
 
-<!-- DRAWER / POPUP (solo cuando se selecciona un vehículo) -->
+<!-- DRAWER / POPUP -->
 @if(selected();as v){
 <div class="drawer-backdrop" (click)="closeDetail()"></div>
 <aside class="drawer">
@@ -173,7 +211,7 @@
                   <div><dt>Reencauches / reparaciones</dt><dd>{{p.reencauches}} / {{p.reparaciones}}</dd></div>
                 </dl>
                 <span class="badge badge--warn">{{p.atencion}}</span>
-                <button class="btn btn--primary" (click)="openTire(p.llantaId!)">Ver ficha de llanta</button>
+                <button class="btn btn--primary" style="margin-top:.75rem" (click)="openTire(p.llantaId!)">Ver ficha de llanta</button>
               }
             </section>
           }

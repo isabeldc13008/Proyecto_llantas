@@ -122,12 +122,13 @@ export interface VehicleInput {
 @Injectable({ providedIn: 'root' })
 export class VehiclesApi {
   private readonly http = inject(HttpClient);
-  list(search = '', grupoOperativo = '', pageNumber = 1, pageSize = 10) {
+  list(search = '', grupoOperativo = '', centroId = '', pageNumber = 1, pageSize = 10) {
     let params = new HttpParams()
       .set('pageSize', pageSize)
       .set('pageNumber', pageNumber)
       .set('search', search);
     if (grupoOperativo) params = params.set('grupoOperativo', grupoOperativo);
+    if (centroId) params = params.set('centroId', centroId);
     return this.http.get<Page<VehicleSummary>>('/api/vehiculos', { params });
   }
   get(id: string) {
