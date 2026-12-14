@@ -79,7 +79,12 @@ public sealed partial class ProgramacionService(LlantasDbContext db):IProgramaci
         if(EsMontaje(dto.Tipo)){AsignacionesMontaje.ValidarNueva(dto.Tipo.Trim(),dto.Asignaciones);if(string.IsNullOrWhiteSpace(dto.Motivo))throw new ValidacionException("El motivo del montaje es obligatorio.");}
         if(dto.Inicio==default||dto.Fin<=dto.Inicio)throw new ValidacionException("La fecha final debe ser posterior a la inicial.");if(!alcance.Autoriza(dto.CentroId))throw new UnauthorizedAccessException("Centro no autorizado.");
         if(!await db.Centros.AnyAsync(x=>x.Id==dto.CentroId&&x.Activo,ct))throw new KeyNotFoundException("Centro no encontrado.");
-        if(dto.VehiculoId.HasValue&&!await db.Vehiculos.AnyAsync(x=>x.Id==dto.VehiculoId&&x.CentroId==dto.CentroId,ct))throw new ValidacionException("El vehículo no pertenece al centro seleccionado.");
+        if(dto.VehiculoId.HasValue){
+            var veh=await db.Vehiculos.AsNoTracking().Where(x=>x.Id==dto.VehiculoId).Select(x=>new{x.CentroId,x.SGrupoOperativo}).FirstOrDefaultAsync(ct)??throw new KeyNotFoundException("Vehículo no encontrado.");
+            var esT1=veh.SGrupoOperativo=="T1";
+            if(!esT1&&veh.CentroId!=dto.CentroId)throw new ValidacionException("El vehículo T2 solo puede programarse para su propio centro.");
+            if(!alcance.Autoriza(veh.CentroId))throw new UnauthorizedAccessException("Centro del vehículo no autorizado.");
+        }
         if(!dto.VehiculoId.HasValue&&!dto.Tipo.Contains("administr",StringComparison.OrdinalIgnoreCase))throw new ValidacionException("El vehículo es obligatorio para esta actividad.");
         if(dto.LlantaId.HasValue || dto.PosicionVehiculoId.HasValue)
         {

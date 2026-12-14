@@ -386,7 +386,10 @@ export class SchedulingPage implements OnInit {
   pickVehicle(id: string) {
     this.form.vehicleId = id;
     const vehicle = this.vehicles().find((v) => v.id === id);
-    this.changeCenter(vehicle?.centroId ?? '');
+    // T1 puede programarse en cualquier centro; T2 fija el centro del vehículo
+    if (!vehicle || vehicle.sGrupoOperativo !== 'T1') {
+      this.changeCenter(vehicle?.centroId ?? '');
+    }
     this.form.llantaId = '';
     this.form.posicionVehiculoId = '';
   }
@@ -402,8 +405,8 @@ export class SchedulingPage implements OnInit {
     if (!f.vehicleId && f.tipo !== 'Administrativa') errors.push('Selecciona un vehículo.');
     if (!f.centroId) errors.push('Selecciona un centro.');
     const vehicle = this.vehicles().find((v) => v.id === f.vehicleId);
-    if (vehicle && vehicle.centroId !== f.centroId)
-      errors.push('El vehículo no pertenece al centro seleccionado.');
+    if (vehicle && vehicle.sGrupoOperativo !== 'T1' && vehicle.centroId !== f.centroId)
+      errors.push('El vehículo T2 solo puede programarse para su propio centro.');
     if (!f.tecnicoUsuarioId) errors.push('Selecciona un técnico.');
     else if (!this.techs(f.centroId).some((t) => t.id === f.tecnicoUsuarioId))
       errors.push('El técnico no está activo o no pertenece al centro.');
