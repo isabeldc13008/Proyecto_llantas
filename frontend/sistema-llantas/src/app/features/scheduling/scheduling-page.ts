@@ -94,7 +94,6 @@ export class SchedulingPage implements OnInit {
   mountVehicle = signal<VehicleDetail | null>(null);
   mountRows: MountAssignment[] = [];
   mountReason = '';
-  mountSearch = '';
   mountLoading = signal(false);
   private mountVersion = 0;
   readonly priorities = ['Baja', 'Media', 'Alta', 'Crítica'];
@@ -688,18 +687,6 @@ export class SchedulingPage implements OnInit {
       this.form.tipo = value;
     }
   }
-  async searchMountVehicles() {
-    try {
-      const page = await firstValueFrom(
-        this.http.get<{ items: VehicleSummary[] }>('/api/operaciones/vehiculos', {
-          params: { search: this.mountSearch, pageSize: 100 },
-        }),
-      );
-      this.vehicles.set(page.items);
-    } catch (e: any) {
-      this.mountError.set(this.errorText(e, 'No se pudieron buscar vehículos.'));
-    }
-  }
   async pickMountVehicle(id: string) {
     const version = ++this.mountVersion;
     this.form.vehicleId = id;
@@ -758,10 +745,9 @@ export class SchedulingPage implements OnInit {
     const step = this.mountStep();
     let error = '';
     if (step === 1 && !this.mountVehicle()) error = 'Selecciona un vehículo.';
-    if (step === 3) error = this.mountAssignmentsError();
-    if (step === 4) error = this.mountScheduleError();
+    if (step === 2) error = this.mountAssignmentsError();
     this.mountError.set(error);
-    if (!error) this.mountStep.update((x) => Math.min(5, x + 1));
+    if (!error) this.mountStep.update((x) => Math.min(3, x + 1));
   }
   async saveMount() {
     if (this.saving()) return;

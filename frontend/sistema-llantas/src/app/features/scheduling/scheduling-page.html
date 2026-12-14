@@ -72,14 +72,33 @@
 @if(step()===3){<div class="validation"><article><b>{{ready().length}}</b><span>Listas para crear</span></article><article><b>{{selected().length-ready().length}}</b><span>Incompletas o con conflicto</span></article></div><div class="assignments">@for(n of selected();track n.id){<article [class.invalid]="n.error"><b>{{n.vehiculo}} · {{n.tipo}}</b><span>{{n.error||'Lista para programar'}}</span></article>}</div>}
 @if(step()===4){@if(result();as r){<div class="result" role="status"><b>{{r.created}} creadas</b><span>{{r.errors.length}} omitidas/con conflicto</span>@for(e of r.errors;track e){<p>{{e}}</p>}</div>}@else{<div class="validation"><article><b>{{ready().length}}</b><span>Listas para programar</span></article><article><b>{{selected().length-ready().length}}</b><span>No se crearán</span></article></div>}}
 <div class="form-actions">@if(wizardError()){<p class="message form-error" role="alert">{{wizardError()}}</p>}<footer><button (click)="back()" [disabled]="step()===1||saving()||!!result()">Atrás</button>@if(step()<3){<button class="primary" (click)="next()" [disabled]="step()===1&&!selected().length">Continuar</button>}@else if(step()===3){<button class="primary" (click)="confirm()" [disabled]="saving()||!ready().length">Crear {{ready().length}} programaciones</button>}@else{<button class="primary" [disabled]="saving()" (click)="closeWizard()">Cerrar</button>}</footer></div></section></div>}
-@if(mountModal()){<div class="overlay"><section class="wizard mount-wizard" role="dialog" aria-modal="true" aria-labelledby="mount-title"><header><div><small>PASO {{mountStep()}} DE 5</small><h2 id="mount-title">Programar {{form.tipo==='Cambio de juego'?'cambio de juego':form.tipo==='Reemplazar llanta'?'reemplazo individual':'montaje individual'}}</h2></div><button aria-label="Cerrar programación" [disabled]="saving()" (click)="mountModal.set(false)">×</button></header>
-<nav class="steps" aria-label="Pasos"><span [class.current]="mountStep()===1">1 Vehículo</span><span [class.current]="mountStep()===2">2 Trabajo</span><span [class.current]="mountStep()===3">3 Asignación</span><span [class.current]="mountStep()===4">4 Programación</span><span [class.current]="mountStep()===5">5 Resumen</span></nav>
-@if(mountStep()===1){<label>Buscar vehículo<input [(ngModel)]="mountSearch" (keyup.enter)="searchMountVehicles()"></label><button (click)="searchMountVehicles()">Buscar</button><app-single-select-filter label="Vehículo" [options]="vehicleOptions()" [value]="form.vehicleId" (valueChange)="pickMountVehicle($event)"/>@if(mountLoading()){<p role="status">Cargando posiciones…</p>}@if(mountVehicle();as v){<p>{{v.numeroInterno}} · {{v.placa}} · {{v.configuracion??v.tipo}} · {{v.centro}}</p>}}
-@if(mountStep()===2){<div class="work-options"><button [attr.aria-pressed]="form.tipo==='Montaje'" (click)="form.tipo='Montaje';mountRows=[]"><b>Montaje individual</b><span>Asigna una llanta a una posición.</span></button><button [attr.aria-pressed]="form.tipo==='Reemplazar llanta'" (click)="form.tipo='Reemplazar llanta';mountRows=[]"><b>Reemplazar llanta</b><span>Una posición ocupada, con salida a Inventario.</span></button><button [attr.aria-pressed]="form.tipo==='Cambio de juego'" (click)="form.tipo='Cambio de juego';mountRows=[]"><b>Cambio de juego</b><span>Reemplaza varias o todas las llantas del vehículo en una sola operación.</span></button></div>}
-@if(mountStep()===3){<app-mount-assignment [vehicle]="mountVehicle()" [(value)]="mountRows" [individual]="form.tipo!=='Cambio de juego'"/>}
-@if(mountStep()===4){<div class="form-grid"><p>Centro: <b>{{mountVehicle()?.centro}}</b></p><app-single-select-filter label="Técnico" [options]="technicianOptions()" [value]="form.tecnicoUsuarioId" (valueChange)="form.tecnicoUsuarioId=$event"/>@if(form.centroId&&!technicianOptions().length){<p class="wide" role="status">No hay técnicos activos asignados al centro seleccionado.</p>}<label>Inicio<input type="datetime-local" [(ngModel)]="form.inicio"></label><label>Fin<input type="datetime-local" [(ngModel)]="form.fin"></label><label>Motivo obligatorio<textarea [(ngModel)]="mountReason" maxlength="500"></textarea></label><label>Observaciones<textarea [(ngModel)]="form.observaciones" maxlength="1000"></textarea></label></div>}
-@if(mountStep()===5){<p><b>{{mountVehicle()?.numeroInterno}} · {{mountVehicle()?.placa}}</b> · {{form.inicio|date:'short'}} · {{mountReason}}</p><app-mount-assignment [vehicle]="mountVehicle()" [value]="mountRows" [readonly]="true"/><p>Las llantas quedan comprometidas hasta ejecutar o cancelar el trabajo completo.</p>}
+@if(mountModal()){<div class="overlay"><section class="wizard mount-wizard" role="dialog" aria-modal="true" aria-labelledby="mount-title"><header><div><small>PASO {{mountStep()}} DE 3</small><h2 id="mount-title">Programar {{form.tipo==='Cambio de juego'?'cambio de juego':form.tipo==='Reemplazar llanta'?'reemplazo individual':'montaje individual'}}</h2></div><button aria-label="Cerrar programación" [disabled]="saving()" (click)="mountModal.set(false)">×</button></header>
+<nav class="steps" aria-label="Pasos"><span [class.current]="mountStep()===1">1 Vehículo y tipo</span><span [class.current]="mountStep()===2">2 Asignación</span><span [class.current]="mountStep()===3">3 Técnico y fechas</span></nav>
+@if(mountStep()===1){
+  <div class="sf-grid">
+    <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [value]="form.vehicleId" (valueChange)="pickMountVehicle($event)"/>
+  </div>
+  @if(mountLoading()){<p class="sf-hint" role="status">Cargando posiciones…</p>}
+  @if(mountVehicle();as v){<p class="sf-hint">{{v.numeroInterno}} · {{v.placa}} · {{v.configuracion??v.tipo}} · {{v.centro}}</p>}
+  <div class="work-options">
+    <button [attr.aria-pressed]="form.tipo==='Montaje'" (click)="form.tipo='Montaje';mountRows=[]"><b>Montaje individual</b><span>Asigna una llanta a una posición.</span></button>
+    <button [attr.aria-pressed]="form.tipo==='Reemplazar llanta'" (click)="form.tipo='Reemplazar llanta';mountRows=[]"><b>Reemplazar llanta</b><span>Una posición ocupada, con salida a Inventario.</span></button>
+    <button [attr.aria-pressed]="form.tipo==='Cambio de juego'" (click)="form.tipo='Cambio de juego';mountRows=[]"><b>Cambio de juego</b><span>Reemplaza varias o todas las llantas del vehículo.</span></button>
+  </div>
+}
+@if(mountStep()===2){<app-mount-assignment [vehicle]="mountVehicle()" [(value)]="mountRows" [individual]="form.tipo!=='Cambio de juego'"/>}
+@if(mountStep()===3){
+  <div class="sf-grid">
+    <div><p class="sf-hint" style="margin-bottom:.4rem">Centro: <b>{{mountVehicle()?.centro}}</b></p></div>
+    <app-single-select-filter label="Técnico" [options]="technicianOptions()" [value]="form.tecnicoUsuarioId" (valueChange)="form.tecnicoUsuarioId=$event"/>
+    @if(form.centroId&&!technicianOptions().length){<p class="sf-warn sf-span2" role="status">No hay técnicos activos en este centro.</p>}
+    <label>Inicio<input type="datetime-local" [(ngModel)]="form.inicio"></label>
+    <label>Fin<input type="datetime-local" [(ngModel)]="form.fin"></label>
+    <label class="sf-span2">Motivo (obligatorio)<textarea [(ngModel)]="mountReason" rows="2" maxlength="500"></textarea></label>
+    <label class="sf-span2">Observaciones (opcional)<textarea [(ngModel)]="form.observaciones" rows="2" maxlength="1000"></textarea></label>
+  </div>
+}
 <div class="form-actions">@if(mountError()){<p class="message form-error" role="alert" aria-live="assertive">{{mountError()}}</p>}
-<footer><button (click)="mountStep.set(mountStep()-1)" [disabled]="mountStep()===1||saving()">Atrás</button>@if(mountStep()<5){<button class="primary" (click)="mountNext()" [disabled]="mountLoading()">Continuar</button>}@else{<button class="primary" [disabled]="saving()" (click)="saveMount()">Confirmar programación</button>}</footer></div></section></div>}
+<footer><button (click)="mountStep.set(mountStep()-1)" [disabled]="mountStep()===1||saving()">Atrás</button>@if(mountStep()<3){<button class="primary" (click)="mountNext()" [disabled]="mountLoading()">Continuar</button>}@else{<button class="primary" [disabled]="saving()" (click)="saveMount()">Confirmar programación</button>}</footer></div></section></div>}
 </main>
 
