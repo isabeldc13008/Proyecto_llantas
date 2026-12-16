@@ -12,8 +12,8 @@ using SistemaLlantas.Infrastructure.Persistence;
 namespace SistemaLlantas.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(LlantasDbContext))]
-    [Migration("20261210122833_AddSBandasJsonToProveedor")]
-    partial class AddSBandasJsonToProveedor
+    [Migration("20261210122833_AddBandasJsonToProveedor")]
+    partial class AddBandasJsonToProveedor
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
