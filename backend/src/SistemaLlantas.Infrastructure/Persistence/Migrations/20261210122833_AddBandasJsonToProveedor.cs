@@ -11,7 +11,7 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
-                name: "BandasJson",
+                name: "SBandasJson",
                 schema: "dbo",
                 table: "TBL_ProveedorServicio",
                 type: "nvarchar(max)",
@@ -22,7 +22,7 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "BandasJson",
+                name: "SBandasJson",
                 schema: "dbo",
                 table: "TBL_ProveedorServicio");
         }

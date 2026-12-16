@@ -12,8 +12,8 @@ using SistemaLlantas.Infrastructure.Persistence;
 namespace SistemaLlantas.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(LlantasDbContext))]
-    [Migration("20261210122833_AddBandasJsonToProveedor")]
-    partial class AddBandasJsonToProveedor
+    [Migration("20261210122833_AddSBandasJsonToProveedor")]
+    partial class AddSBandasJsonToProveedor
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -3324,9 +3324,9 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("BActivo");
 
-                    b.Property<string>("BandasJson")
+                    b.Property<string>("SSBandasJson")
                         .HasColumnType("nvarchar(max)")
-                        .HasColumnName("BandasJson");
+                        .HasColumnName("SSBandasJson");
 
                     b.Property<string>("Codigo")
                         .IsRequired()
