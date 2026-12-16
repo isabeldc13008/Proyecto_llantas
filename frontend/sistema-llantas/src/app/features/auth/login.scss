@@ -49,6 +49,8 @@ input:hover { border-color: var(--ed-green) !important; }
 .login-button span { font-size: 1.2rem; }
 .access-note { margin-top: 1.25rem; color: var(--ink-soft); text-align: center; font-size: .75rem; line-height: 1.5; }
 .error { margin: 1rem 0 0; color: var(--ed-red); font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
+.login-status { margin: 1.75rem 0 0; color: var(--ink-soft); font-size: .9rem; text-align: center; }
+.ms-logo { flex: 0 0 20px; }
 .login-footer { position:absolute; top:100%; left:0; width:100%; display: flex; justify-content: center; align-items: center; gap: .65rem; margin-top: 1.5rem; color: var(--ink-soft); font-size: .72rem; line-height: 1.6; text-align: center; }
 .footer-mark { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--ed-green); }
 @media (max-width: 600px) {

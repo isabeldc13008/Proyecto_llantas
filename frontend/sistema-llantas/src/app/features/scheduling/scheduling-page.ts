@@ -71,10 +71,29 @@ export class SchedulingPage implements OnInit {
   form = this.emptyForm();
   mountModal = signal(false);
   mountStep = signal(1);
+  modalStep = signal(1);
+  readonly selectedVehicleInfo = computed(
+    () => this.vehicles().find((v) => v.id === this.form.vehicleId) ?? null,
+  );
+  isCenterLocked(): boolean {
+    const v = this.selectedVehicleInfo();
+    return !!v && v.sGrupoOperativo !== 'T1';
+  }
+  modalNext() {
+    this.formError.set('');
+    if (!this.types.includes(this.form.tipo)) {
+      this.formError.set('Selecciona un tipo de actividad válido.');
+      return;
+    }
+    this.modalStep.set(2);
+  }
+  modalBack() {
+    this.formError.set('');
+    this.modalStep.set(1);
+  }
   mountVehicle = signal<VehicleDetail | null>(null);
   mountRows: MountAssignment[] = [];
   mountReason = '';
-  mountSearch = '';
   mountLoading = signal(false);
   private mountVersion = 0;
   readonly priorities = ['Baja', 'Media', 'Alta', 'Crítica'];
@@ -329,6 +348,7 @@ export class SchedulingPage implements OnInit {
     this.createKey = crypto.randomUUID();
     this.formError.set('');
     this.message.set('');
+    this.modalStep.set(1);
     this.modal.set(true);
   }
   edit(x: Schedule) {
@@ -386,7 +406,10 @@ export class SchedulingPage implements OnInit {
   pickVehicle(id: string) {
     this.form.vehicleId = id;
     const vehicle = this.vehicles().find((v) => v.id === id);
-    this.changeCenter(vehicle?.centroId ?? '');
+    // T1 puede programarse en cualquier centro; T2 fija el centro del vehículo
+    if (!vehicle || vehicle.sGrupoOperativo !== 'T1') {
+      this.changeCenter(vehicle?.centroId ?? '');
+    }
     this.form.llantaId = '';
     this.form.posicionVehiculoId = '';
   }
@@ -402,8 +425,8 @@ export class SchedulingPage implements OnInit {
     if (!f.vehicleId && f.tipo !== 'Administrativa') errors.push('Selecciona un vehículo.');
     if (!f.centroId) errors.push('Selecciona un centro.');
     const vehicle = this.vehicles().find((v) => v.id === f.vehicleId);
-    if (vehicle && vehicle.centroId !== f.centroId)
-      errors.push('El vehículo no pertenece al centro seleccionado.');
+    if (vehicle && vehicle.sGrupoOperativo !== 'T1' && vehicle.centroId !== f.centroId)
+      errors.push('El vehículo T2 solo puede programarse para su propio centro.');
     if (!f.tecnicoUsuarioId) errors.push('Selecciona un técnico.');
     else if (!this.techs(f.centroId).some((t) => t.id === f.tecnicoUsuarioId))
       errors.push('El técnico no está activo o no pertenece al centro.');
@@ -632,6 +655,25 @@ export class SchedulingPage implements OnInit {
     const d = new Date(v);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
+  calColor(estado: string): string {
+    const m: Record<string, string> = {
+      'En ejecución': '#16a34a',
+      Vencida: '#dc2626',
+      Cancelada: '#94a3b8',
+      Finalizada: '#0ea5e9',
+    };
+    return m[estado] ?? '#3b82f6';
+  }
+  estadoBadge(estado: string): string {
+    const map: Record<string, string> = {
+      Programada: 'badge-blue',
+      'En ejecución': 'badge-green',
+      Finalizada: 'badge-purple',
+      Cancelada: 'badge-gray',
+      Vencida: 'badge-red',
+    };
+    return map[estado] ?? 'badge-gray';
+  }
   date(v: string) {
     return new Intl.DateTimeFormat('es-CO', { day: '2-digit', month: 'short' }).format(new Date(v));
   }
@@ -662,18 +704,6 @@ export class SchedulingPage implements OnInit {
       this.modal.set(false);
       this.openMount();
       this.form.tipo = value;
-    }
-  }
-  async searchMountVehicles() {
-    try {
-      const page = await firstValueFrom(
-        this.http.get<{ items: VehicleSummary[] }>('/api/operaciones/vehiculos', {
-          params: { search: this.mountSearch, pageSize: 100 },
-        }),
-      );
-      this.vehicles.set(page.items);
-    } catch (e: any) {
-      this.mountError.set(this.errorText(e, 'No se pudieron buscar vehículos.'));
     }
   }
   async pickMountVehicle(id: string) {
@@ -734,10 +764,9 @@ export class SchedulingPage implements OnInit {
     const step = this.mountStep();
     let error = '';
     if (step === 1 && !this.mountVehicle()) error = 'Selecciona un vehículo.';
-    if (step === 3) error = this.mountAssignmentsError();
-    if (step === 4) error = this.mountScheduleError();
+    if (step === 2) error = this.mountAssignmentsError();
     this.mountError.set(error);
-    if (!error) this.mountStep.update((x) => Math.min(5, x + 1));
+    if (!error) this.mountStep.update((x) => Math.min(3, x + 1));
   }
   async saveMount() {
     if (this.saving()) return;
