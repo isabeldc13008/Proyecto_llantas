@@ -103,6 +103,7 @@ interface ApiContext {
         | ({
             id: string;
             codigo: string;
+            serial?: string | null;
             estado: string;
             marca: string;
             referencia: string;
@@ -2372,7 +2373,7 @@ export class InspectionPage implements OnInit, OnDestroy {
           id: p.id,
           code: p.codigo,
           side: p.lado,
-          tire: p.llanta?.codigo ?? 'Sin llanta',
+          tire: p.llanta ? (p.llanta.serial ?? p.llanta.codigo) : 'Sin llanta',
           brand: p.llanta?.marca ?? '',
           reference: p.llanta?.referencia ?? '',
           dimension: p.llanta?.dimension ?? '',
