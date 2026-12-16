@@ -42,7 +42,7 @@ public sealed class CatalogosConfiguration :
     IEntityTypeConfiguration<TipoLlanta>, IEntityTypeConfiguration<EstadoLlanta>, IEntityTypeConfiguration<Centro>, IEntityTypeConfiguration<Regional>
 {
     public void Configure(EntityTypeBuilder<Marca> b) { Base(b, "Marca"); }
-    public void Configure(EntityTypeBuilder<Referencia> b) { Base(b, "Referencia"); b.HasOne(x => x.Marca).WithMany(x => x.Referencias).HasForeignKey(x => x.MarcaId).OnDelete(DeleteBehavior.Restrict); }
+    public void Configure(EntityTypeBuilder<Referencia> b) { Base(b, "Referencia"); b.HasOne(x => x.Marca).WithMany(x => x.Referencias).HasForeignKey(x => x.MarcaId).OnDelete(DeleteBehavior.Restrict); b.Property(x => x.TipoLlantaId).HasColumnName("GTipoLlantaId"); b.HasOne(x => x.TipoLlanta).WithMany().HasForeignKey(x => x.TipoLlantaId).IsRequired(false).OnDelete(DeleteBehavior.Restrict); }
     public void Configure(EntityTypeBuilder<Dimension> b) => Base(b, "Dimension");
     public void Configure(EntityTypeBuilder<TipoLlanta> b) => Base(b, "TipoLlanta");
     public void Configure(EntityTypeBuilder<EstadoLlanta> b) => Base(b, "EstadoLlanta");

@@ -46,7 +46,7 @@ public sealed class GuardarLlantaDto
     [Required, StringLength(150)] public string UbicacionActual { get; init; } = string.Empty;
     public DateOnly? FechaCompra { get; init; }
     [Range(0, 999999999999.99)] public decimal? Costo { get; init; }
-    [Range(0, 100)] public decimal? ProfundidadInicial { get; init; }
+    [Range(0, 25)] public decimal? ProfundidadInicial { get; init; }
     public DateOnly? FechaIngreso { get; init; }
     [StringLength(1000)] public string? Observaciones { get; init; }
     public string? RowVersion { get; init; }

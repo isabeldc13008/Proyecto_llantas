@@ -136,6 +136,7 @@ public sealed partial class CargaMasivaController
             var brandMatches=brands.Where(x=>string.Equals(x.Codigo,V("Marca"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Nombre,V("Marca"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Abreviatura,V("Marca"),StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
             if(brandMatches.Count!=1)E("Marca","Catálogo inexistente o ambiguo.");
             var brand=brandMatches.SingleOrDefault();var rf=Find(refs.Where(x=>x.MarcaId==brand?.Id),"Referencia");var dim=Find(dims,"Dimension");var type=Find(types,"TipoLlanta");var center=Find(centers,"Centro");var state=Find(states,"Estado");
+            if(rf is not null&&type is not null&&rf.TipoLlantaId is not null&&rf.TipoLlantaId!=type.Id)E("Referencia",$"La referencia '{rf.Nombre}' es de tipo '{rf.TipoLlanta?.Nombre}' y no de tipo '{type.Nombre}'.");
             if(brand?.Abreviatura is not {Length:2} abbr || abbr.Any(c=>c is < 'A' or > 'Z'))E("Marca","La marca requiere abreviatura de dos letras A-Z configurada.");
             if(center is not null&&!scope.Autoriza(center.Id))E("Centro","Centro fuera del alcance autorizado.");
             var originalInput=V("IdentificadorOriginal").ToUpperInvariant();
@@ -145,9 +146,9 @@ public sealed partial class CargaMasivaController
             else ids.Add(original);
             var serial=V("Serial").ToUpperInvariant();if(serial.Length>100)E("Serial","Máximo 100 caracteres.");
             if(serial!=""&&!serials.Add(serial))E("Serial","Serial duplicado.");
-            decimal? depth=null;{var v=V("ProfundidadInicial");if(v!=""){if(!decimal.TryParse(v,System.Globalization.NumberStyles.AllowDecimalPoint|System.Globalization.NumberStyles.AllowLeadingSign,System.Globalization.CultureInfo.InvariantCulture,out var d)||d<0||decimal.Round(d,2)!=d){E("ProfundidadInicial","Número mayor o igual a 0, máximo dos decimales y punto decimal.");}else{if(d>100)W("ProfundidadInicial","Profundidad mayor a 100 mm; verifique el dato.");depth=d;}}else{E("ProfundidadInicial","Obligatorio.");}}Number("ProfundidadInterior",100);Number("ProfundidadCentral",100);Number("ProfundidadExterior",100);
+            decimal? depth=null;{var v=V("ProfundidadInicial");if(v!=""){if(!decimal.TryParse(v,System.Globalization.NumberStyles.AllowDecimalPoint|System.Globalization.NumberStyles.AllowLeadingSign,System.Globalization.CultureInfo.InvariantCulture,out var d)||d<0||decimal.Round(d,2)!=d){E("ProfundidadInicial","Número mayor o igual a 0, máximo dos decimales y punto decimal.");}else{if(d>25){E("ProfundidadInicial","Profundidad máxima permitida es 25 mm.");}else{depth=d;}}}else{E("ProfundidadInicial","Obligatorio.");}}Number("ProfundidadInterior",25);Number("ProfundidadCentral",25);Number("ProfundidadExterior",25);
             int? life=null;
-            if(V("Vida")!=""){if(!int.TryParse(V("Vida"),out var n)||n<1)E("Vida","Entero mayor o igual a 1.");else{life=n;if(n>9)W("Vida","Vida mayor a 9 reencauches; verifique el dato.");}}
+            if(V("Vida")!=""){if(!int.TryParse(V("Vida"),out var n)||n<1)E("Vida","Entero mayor o igual a 1.");else if(n>5)E("Vida","Vida máxima permitida es 5 (hasta 4 reencauches).");else life=n;}
             PosicionVehiculo? position=null;DateTimeOffset? date=null;decimal? km=null;
             if(mode=="montaje")
             {

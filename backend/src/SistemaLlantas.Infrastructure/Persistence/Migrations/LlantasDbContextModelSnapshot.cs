@@ -3487,6 +3487,10 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("rowversion")
                         .HasColumnName("TRowVersion");
 
+                    b.Property<Guid?>("TipoLlantaId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GTipoLlantaId");
+
                     b.Property<string>("UsuarioCreacion")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)")
@@ -3505,6 +3509,8 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MarcaId")
                         .HasDatabaseName("IX_Referencia_GMarcaId");
+
+                    b.HasIndex("TipoLlantaId");
 
                     b.ToTable("TBL_Referencia", "dbo");
                 });
@@ -4764,7 +4770,14 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_TBL_Referencia_TBL_Marca_GMarcaId");
 
+                    b.HasOne("SistemaLlantas.Domain.Entities.TipoLlanta", "TipoLlanta")
+                        .WithMany()
+                        .HasForeignKey("TipoLlantaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Marca");
+
+                    b.Navigation("TipoLlanta");
                 });
 
             modelBuilder.Entity("SistemaLlantas.Domain.Entities.RolPermiso", b =>
