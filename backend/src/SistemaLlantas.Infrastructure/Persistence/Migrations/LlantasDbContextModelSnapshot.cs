@@ -3323,7 +3323,7 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("BandasJson")
                         .HasColumnType("nvarchar(max)")
-                        .HasColumnName("BandasJson");
+                        .HasColumnName("SBandasJson");
 
                     b.Property<string>("Codigo")
                         .IsRequired()
