@@ -3321,9 +3321,9 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("BActivo");
 
-                    b.Property<string>("BandasJson")
+                    b.Property<string>("SBandasJson")
                         .HasColumnType("nvarchar(max)")
-                        .HasColumnName("BandasJson");
+                        .HasColumnName("SBandasJson");
 
                     b.Property<string>("Codigo")
                         .IsRequired()

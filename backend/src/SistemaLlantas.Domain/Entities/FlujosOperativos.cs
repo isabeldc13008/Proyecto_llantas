@@ -37,7 +37,7 @@ public enum TipoServicioLlanta { Reparacion, Reencauche, DisposicionFinal }
 public sealed class ProveedorServicio : EntidadAuditable
 {
     public string Codigo {get;set;}=string.Empty; public string Nombre {get;set;}=string.Empty; public string Tipo {get;set;}=string.Empty;
-    public string? BandasJson {get;set;}
+    public string? SBandasJson {get;set;}
 }
 public sealed class OrdenServicioLlanta : EntidadAuditable
 {
