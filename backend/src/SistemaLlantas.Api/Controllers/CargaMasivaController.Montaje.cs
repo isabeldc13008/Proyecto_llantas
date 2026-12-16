@@ -138,10 +138,11 @@ public sealed partial class CargaMasivaController
             var brand=brandMatches.SingleOrDefault();var rf=Find(refs.Where(x=>x.MarcaId==brand?.Id),"Referencia");var dim=Find(dims,"Dimension");var type=Find(types,"TipoLlanta");var center=Find(centers,"Centro");var state=Find(states,"Estado");
             if(brand?.Abreviatura is not {Length:2} abbr || abbr.Any(c=>c is < 'A' or > 'Z'))E("Marca","La marca requiere abreviatura de dos letras A-Z configurada.");
             if(center is not null&&!scope.Autoriza(center.Id))E("Centro","Centro fuera del alcance autorizado.");
-            var original=V("IdentificadorOriginal").ToUpperInvariant();
-            if(original.Length==0){var fallback=V("Serial").ToUpperInvariant();original=fallback.Length>0?fallback:"GEN-"+(i+2).ToString("D6");W("IdentificadorOriginal","Sin identificador; se usará el serial o uno generado automáticamente.");}
-            else if(original.Length>100)E("IdentificadorOriginal","Máximo 100 caracteres.");
-            if(original.Length>0&&original.Length<=100&&!ids.Add(original))E("IdentificadorOriginal","Duplicado en el archivo o en el sistema.");
+            var originalInput=V("IdentificadorOriginal").ToUpperInvariant();
+            if(originalInput.Length>100)E("IdentificadorOriginal","Máximo 100 caracteres.");
+            var original=originalInput.Length>0?originalInput:(V("Serial").ToUpperInvariant() is {Length:>0} s?s:"GEN-"+(i+2).ToString("D6"));
+            if(originalInput.Length>0&&!ids.Add(original))E("IdentificadorOriginal","Duplicado en el archivo o en el sistema.");
+            else ids.Add(original);
             var serial=V("Serial").ToUpperInvariant();if(serial.Length>100)E("Serial","Máximo 100 caracteres.");
             if(serial!=""&&!serials.Add(serial))E("Serial","Serial duplicado.");
             decimal? depth=null;{var v=V("ProfundidadInicial");if(v!=""){if(!decimal.TryParse(v,System.Globalization.NumberStyles.AllowDecimalPoint|System.Globalization.NumberStyles.AllowLeadingSign,System.Globalization.CultureInfo.InvariantCulture,out var d)||d<0||decimal.Round(d,2)!=d){E("ProfundidadInicial","Número mayor o igual a 0, máximo dos decimales y punto decimal.");}else{if(d>100)W("ProfundidadInicial","Profundidad mayor a 100 mm; verifique el dato.");depth=d;}}else{E("ProfundidadInicial","Obligatorio.");}}Number("ProfundidadInterior",100);Number("ProfundidadCentral",100);Number("ProfundidadExterior",100);
