@@ -52,6 +52,8 @@ interface RetreadInfo {
   esReencauchada?: boolean;
   marcaReencaucheId?: string | null;
   marcaReencauche?: string | null;
+  referenciaReencaucheId?: string | null;
+  referenciaReencauche?: string | null;
   numeroReencauches?: number;
   vida?: number;
 }
@@ -1357,7 +1359,7 @@ export class InspectionPage implements OnInit, OnDestroy {
     const vida = t.numeroReencauches + 1;
     if (t.numeroReencauches > 0) {
       const marca = t.marcaReencauche ?? 'Sin información';
-      const diseño = t.reference ? ' · Diseño: ' + t.reference : '';
+      const diseño = t.referenciaReencauche ? ' · Diseño: ' + t.referenciaReencauche : '';
       return `Reencauchada · Marca: ${marca}${diseño} · Vida ${vida}`;
     }
     return `No reencauchada · Vida ${vida}`;
@@ -2380,6 +2382,8 @@ export class InspectionPage implements OnInit, OnDestroy {
           esReencauchada: p.llanta?.esReencauchada,
           marcaReencaucheId: p.llanta?.marcaReencaucheId,
           marcaReencauche: p.llanta?.marcaReencauche,
+          referenciaReencaucheId: p.llanta?.referenciaReencaucheId,
+          referenciaReencauche: p.llanta?.referenciaReencauche,
           numeroReencauches: p.llanta?.numeroReencauches,
           vida: p.llanta?.vida,
           state: p.llanta ? 'normal' : 'empty',
