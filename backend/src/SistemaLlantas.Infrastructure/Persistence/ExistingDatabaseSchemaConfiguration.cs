@@ -778,7 +778,7 @@ internal static class ExistingDatabaseSchemaConfiguration
             b.Property(x => x.Nombre).HasColumnName("SNombre");
             b.Property(x => x.RowVersion).HasColumnName("TRowVersion");
             b.Property(x => x.Tipo).HasColumnName("STipo");
-            b.Property(x => x.BandasJson).HasColumnName("SBandasJson").IsRequired(false);
+            b.Property(x => x.SBandasJson).HasColumnName("SBandasJson").IsRequired(false);
             b.Property(x => x.UsuarioCreacion).HasColumnName("SUsuarioCreacion");
             b.Property(x => x.UsuarioModificacion).HasColumnName("SUsuarioModificacion");
             b.HasIndex(x => x.Codigo).HasDatabaseName("IX_ProveedorServicio_SCodigo").HasFilter(null);

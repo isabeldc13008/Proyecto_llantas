@@ -1,4 +1,4 @@
-import {GiroRinForm} from './giro-rin-form';
+﻿import {GiroRinForm} from './giro-rin-form';
 import {MountWorkList} from './mount-work-list';
 import {MountAssignment,MountAssignmentEditor} from './mount-assignment';
 import {HttpClient} from '@angular/common/http';
@@ -50,7 +50,7 @@ export class MovementsPage implements OnInit {
  positions=computed(()=>this.detail()?.ejes.flatMap(e=>e.posiciones)??[]);
  axles=computed<DiagramAxle[]>(()=>this.detail()?.ejes.map(e=>({id:e.id,name:e.nombre,type:e.tipoEje,positions:e.posiciones.map(p=>({id:p.id,code:p.codigo,side:p.lado+' '+p.ubicacion,tire:p.llantaCodigo??'LIBRE',state:p.llantaId?'normal':'empty'}))}))??[]);
  destinationOccupant(){return this.type==='Rotación'?this.positions().find(p=>p.id===this.destinationPositionId&&p.llantaId)??null:null;}
- async ngOnInit(){this.activityId=this.route.snapshot.queryParamMap.get('actividadId')??'';if(this.activityId){this.flow='planned';try{const plan=await firstValueFrom(this.http.get<NonNullable<ReturnType<typeof this.planned>>>('/api/actividades/'+this.activityId+'/montaje'));this.planned.set(plan);this.vehicleId=plan.vehiculoId;this.acceptDetail(await firstValueFrom(this.http.get<VehicleDetail>('/api/operaciones/vehiculos/'+this.vehicleId)));}catch(e:any){this.message.set(e?.userMessage??'No se pudo cargar la asignación. Solicita revisar la programación.');}return;}this.vehicleId=this.route.snapshot.queryParamMap.get('vehiculoId')??'';await this.refresh();}
+ async ngOnInit(){this.activityId=this.route.snapshot.queryParamMap.get('actividadId')??'';if(this.activityId){const tipo=this.route.snapshot.queryParamMap.get('tipo')??'';const isRotation=['Rotación de llantas','Rotación'].includes(tipo);if(isRotation){this.flow='rotation';this.type='Rotación';this.vehicleId=this.route.snapshot.queryParamMap.get('vehiculoId')??'';if(this.vehicleId)await this.loadVehicle();}else{this.flow='planned';try{const plan=await firstValueFrom(this.http.get<NonNullable<ReturnType<typeof this.planned>>>('/api/actividades/'+this.activityId+'/montaje'));this.planned.set(plan);this.vehicleId=plan.vehiculoId;this.acceptDetail(await firstValueFrom(this.http.get<VehicleDetail>('/api/operaciones/vehiculos/'+this.vehicleId)));}catch(e:any){this.message.set(e?.userMessage??'No se pudo cargar la asignación. Solicita revisar la programación.');}}return;}this.vehicleId=this.route.snapshot.queryParamMap.get('vehiculoId')??'';await this.refresh();}
  async searchVehicles(){
   const version=++this.searchVersion;this.vehicleLoading.set(true);this.vehicleSearchError.set('');
   try{const page=await firstValueFrom(this.http.get<{items:VehicleSummary[]}>('/api/operaciones/vehiculos',{params:{search:this.vehicleSearch.trim(),pageSize:100}}));if(version===this.searchVersion)this.vehicles.set(page.items);}
