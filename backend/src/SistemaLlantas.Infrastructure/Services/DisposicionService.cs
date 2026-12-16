@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using SistemaLlantas.Application.Common;
 using SistemaLlantas.Application.Disposicion;
@@ -26,7 +26,7 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         if(!string.IsNullOrWhiteSpace(f.Buscar)){var term=f.Buscar.Trim();q=q.Where(o=>o.Llanta.Codigo.Contains(term)||(o.Llanta.Serial != null && o.Llanta.Serial.Contains(term))||o.CentroOrigen.Nombre.Contains(term)||db.AsignacionesLlantaPosicion.Any(m=>m.LlantaId==o.LlantaId&&m.EsActiva&&(m.PosicionVehiculo.EjeVehiculo.Vehiculo.Placa.Contains(term)||m.PosicionVehiculo.EjeVehiculo.Vehiculo.NumeroInterno.Contains(term))));}
         if(f.Desde.HasValue)q=q.Where(o=>(o.FechaModificacion??o.FechaCreacion)>=f.Desde);
         if(f.Hasta.HasValue){var end=f.Hasta.Value.TimeOfDay==TimeSpan.Zero?f.Hasta.Value.AddDays(1).AddTicks(-1):f.Hasta.Value;q=q.Where(o=>(o.FechaModificacion??o.FechaCreacion)<=end);}
-        if(f.Estado=="LISTAS_R1")q=q.Where(o=>o.Estado=="APROBADA"&&!o.LoteDisposicionFinalId.HasValue);
+        if(f.Estado=="LISTAS_R1")q=q.Where(o=>o.Estado=="APROBADA"&&!o.LoteDisposicionFinalId.HasValue&&o.CentroOrigen.Relevancia!="R1");
         else if(f.Estado=="DISPONIBLES_R1")q=Disponibles(q);
         else if(!string.IsNullOrWhiteSpace(f.Estado))q=q.Where(o=>o.Estado==f.Estado);
         return q;
@@ -60,7 +60,7 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         ContadorDisposicion C(string key,string label,string unit,int n,string route)=>new(key,label,unit,n,route);
         var counters=new[]{C("EVALUACION","Pendientes de evaluación","llantas",Count("PENDIENTE_EVALUACION_TECNICA"),"/disposicion-final/bandeja?estado=PENDIENTE_EVALUACION_TECNICA"),
             C("APROBACION","Pendientes de aprobación","llantas",Count("PENDIENTE_APROBACION"),"/disposicion-final/bandeja?estado=PENDIENTE_APROBACION"),
-            C("LISTAS_R1","Listas para enviar a R1","llantas",await q.CountAsync(o=>o.Estado=="APROBADA"&&!o.LoteDisposicionFinalId.HasValue,ct),"/disposicion-final/lotes/nuevo"),
+            C("LISTAS_R1","Listas para enviar a R1","llantas",await q.CountAsync(o=>o.Estado=="APROBADA"&&!o.LoteDisposicionFinalId.HasValue&&o.CentroOrigen.Relevancia!="R1",ct),"/disposicion-final/lotes/nuevo"),
             C("TRANSITO","En tránsito a R1","llantas",Count("EN_TRANSITO_DISPOSICION"),"/disposicion-final/bandeja?estado=EN_TRANSITO_DISPOSICION"),
             C("PARCIAL","Con recepción parcial","lotes",lots,"/disposicion-final/lotes?estado=RECEPCION_PARCIAL"),
             C("DISPONIBLES","Disponibles en R1","llantas",available,"/disposicion-final/bandeja?estado=DISPONIBLES_R1"),
