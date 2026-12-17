@@ -86,6 +86,8 @@ export class MovementsPage implements OnInit {
     asignaciones: MountAssignment[];
   } | null>(null);
 
+  confirmMode = signal(false);
+  confirmTipo = signal('');
   flow: 'planned' | 'unplanned' | 'rotation' | 'other' = 'unplanned';
   schedules = signal<
     { id: string; vehiculo: string; tipo: string; estado: string; fecha: string }[]
@@ -317,8 +319,9 @@ export class MovementsPage implements OnInit {
           );
         }
       } else {
+        this.confirmMode.set(true);
+        this.confirmTipo.set(tipo);
         this.flow = 'other';
-        this.type = 'Desmontaje';
         this.setModeActive = false;
         this.vehicleId = this.route.snapshot.queryParamMap.get('vehiculoId') ?? '';
         if (this.vehicleId) await this.loadVehicle();
@@ -665,6 +668,23 @@ export class MovementsPage implements OnInit {
       );
     } catch (e: any) {
       this.message.set(e?.userMessage ?? 'No se ejecutó el trabajo. Actualiza la programación.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async confirmService() {
+    if (this.busy()) return;
+    if (!this.mileageValid()) return;
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.post('/api/actividades/' + this.activityId + '/completar', {}));
+      this.messageKind.set('success');
+      this.message.set('Actividad confirmada como ejecutada.');
+      this.confirmMode.set(false);
+      this.activityId = '';
+    } catch (e: any) {
+      this.messageKind.set('error');
+      this.message.set(e?.userMessage ?? 'No fue posible confirmar la actividad.');
     } finally {
       this.busy.set(false);
     }
