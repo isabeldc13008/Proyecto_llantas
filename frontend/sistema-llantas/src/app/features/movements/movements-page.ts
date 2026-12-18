@@ -325,6 +325,9 @@ export class MovementsPage implements OnInit {
         this.setModeActive = false;
         this.vehicleId = this.route.snapshot.queryParamMap.get('vehiculoId') ?? '';
         if (this.vehicleId) await this.loadVehicle();
+        const posicionId = this.route.snapshot.queryParamMap.get('posicionId') ?? '';
+        if (posicionId) this.selectPositionId(posicionId);
+        if (this.detail()) this.stage = 'positions';
       }
       return;
     }
@@ -677,7 +680,9 @@ export class MovementsPage implements OnInit {
     if (!this.mileageValid()) return;
     this.busy.set(true);
     try {
-      await firstValueFrom(this.http.post('/api/actividades/' + this.activityId + '/completar', {}));
+      await firstValueFrom(
+        this.http.post('/api/actividades/' + this.activityId + '/completar', {}),
+      );
       this.messageKind.set('success');
       this.message.set('Actividad confirmada como ejecutada.');
       this.confirmMode.set(false);
