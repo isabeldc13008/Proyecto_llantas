@@ -102,6 +102,7 @@ describe('Organización visual de módulos operativos', () => {
             isLoggedIn: () => true,
             requiereCambioClave: () => false,
             user: () => ({ username: 'otro', role: 'ADMINISTRADOR' }),
+            entra: { enabled: () => false },
           },
         },
         { provide: CatalogsApi, useValue: { all: () => of([]) } },
