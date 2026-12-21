@@ -224,7 +224,7 @@ export class SchedulingPage implements OnInit {
         firstValueFrom(this.catalogs.all('centros', true)),
         firstValueFrom(
           this.http.get<{ items: VehicleSummary[] }>('/api/operaciones/vehiculos', {
-            params: { search: '', pageSize: 100 },
+            params: { search: '', pageSize: 1000 },
           }),
         ),
         firstValueFrom(this.api.technicians()),
