@@ -595,10 +595,13 @@ export class MovementsPage implements OnInit {
           kilometrajeVehiculo: this.mileage,
         }),
       );
+      this.messageKind.set('success');
       this.message.set(tipo + ' enviado para autorización.');
       this.assignments = [];
-      await this.refresh();
+      this.busy.set(false);
+      this.refresh();
     } catch (e: any) {
+      this.messageKind.set('error');
       this.message.set(e?.userMessage ?? 'No fue posible enviar el cambio de juego.');
     } finally {
       this.busy.set(false);
