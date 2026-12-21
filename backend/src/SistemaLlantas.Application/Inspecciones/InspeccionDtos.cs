@@ -5,8 +5,11 @@ using SistemaLlantas.Application.Common;
 
 public sealed record LlantaPosicionDto(Guid Id, string Codigo, string Estado, string Marca, string Referencia, string Dimension)
 {
+    public string? Serial { get; init; }
     public Guid? MarcaReencaucheId { get; init; }
     public string? MarcaReencauche { get; init; }
+    public Guid? ReferenciaReencaucheId { get; init; }
+    public string? ReferenciaReencauche { get; init; }
     public int NumeroReencauches { get; init; }
     public bool EsReencauchada => NumeroReencauches > 0;
     public long Vida => (long)NumeroReencauches + 1;

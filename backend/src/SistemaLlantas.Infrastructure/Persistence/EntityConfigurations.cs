@@ -25,6 +25,10 @@ public sealed class LlantaConfiguration : IEntityTypeConfiguration<Llanta>
         b.HasIndex(x => x.MarcaReencaucheId).HasDatabaseName("IX_Llanta_GMarcaReencaucheId");
         b.HasOne(x => x.MarcaReencauche).WithMany().HasForeignKey(x => x.MarcaReencaucheId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_TBL_Llanta_TBL_Marca_GMarcaReencaucheId");
+        b.Property(x => x.ReferenciaReencaucheId).HasColumnName("GReferenciaReencaucheId");
+        b.HasIndex(x => x.ReferenciaReencaucheId).HasDatabaseName("IX_Llanta_GReferenciaReencaucheId");
+        b.HasOne(x => x.ReferenciaReencauche).WithMany().HasForeignKey(x => x.ReferenciaReencaucheId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_TBL_Llanta_TBL_Referencia_GReferenciaReencaucheId");
         b.HasOne(x => x.Referencia).WithMany().HasForeignKey(x => x.ReferenciaId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Dimension).WithMany().HasForeignKey(x => x.DimensionId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.TipoLlanta).WithMany().HasForeignKey(x => x.TipoLlantaId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
@@ -38,7 +42,7 @@ public sealed class CatalogosConfiguration :
     IEntityTypeConfiguration<TipoLlanta>, IEntityTypeConfiguration<EstadoLlanta>, IEntityTypeConfiguration<Centro>, IEntityTypeConfiguration<Regional>
 {
     public void Configure(EntityTypeBuilder<Marca> b) { Base(b, "Marca"); }
-    public void Configure(EntityTypeBuilder<Referencia> b) { Base(b, "Referencia"); b.HasOne(x => x.Marca).WithMany(x => x.Referencias).HasForeignKey(x => x.MarcaId).OnDelete(DeleteBehavior.Restrict); }
+    public void Configure(EntityTypeBuilder<Referencia> b) { Base(b, "Referencia"); b.HasOne(x => x.Marca).WithMany(x => x.Referencias).HasForeignKey(x => x.MarcaId).OnDelete(DeleteBehavior.Restrict); b.Property(x => x.TipoLlantaId).HasColumnName("GTipoLlantaId"); b.HasOne(x => x.TipoLlanta).WithMany().HasForeignKey(x => x.TipoLlantaId).IsRequired(false).OnDelete(DeleteBehavior.Restrict); }
     public void Configure(EntityTypeBuilder<Dimension> b) => Base(b, "Dimension");
     public void Configure(EntityTypeBuilder<TipoLlanta> b) => Base(b, "TipoLlanta");
     public void Configure(EntityTypeBuilder<EstadoLlanta> b) => Base(b, "EstadoLlanta");

@@ -2057,6 +2057,10 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("GReferenciaId");
 
+                    b.Property<Guid?>("ReferenciaReencaucheId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GReferenciaReencaucheId");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2114,6 +2118,9 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ReferenciaId")
                         .HasDatabaseName("IX_Llanta_GReferenciaId");
+
+                    b.HasIndex("ReferenciaReencaucheId")
+                        .HasDatabaseName("IX_Llanta_GReferenciaReencaucheId");
 
                     b.HasIndex("Serial")
                         .IsUnique()
@@ -3321,10 +3328,6 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("BActivo");
 
-                    b.Property<string>("SBandasJson")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("SBandasJson");
-
                     b.Property<string>("Codigo")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -3351,6 +3354,10 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion")
                         .HasColumnName("TRowVersion");
+
+                    b.Property<string>("SBandasJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("SBandasJson");
 
                     b.Property<string>("Tipo")
                         .IsRequired()
@@ -3480,6 +3487,10 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("rowversion")
                         .HasColumnName("TRowVersion");
 
+                    b.Property<Guid?>("TipoLlantaId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("GTipoLlantaId");
+
                     b.Property<string>("UsuarioCreacion")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)")
@@ -3498,6 +3509,8 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MarcaId")
                         .HasDatabaseName("IX_Referencia_GMarcaId");
+
+                    b.HasIndex("TipoLlantaId");
 
                     b.ToTable("TBL_Referencia", "dbo");
                 });
@@ -4544,6 +4557,12 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_TBL_Llanta_TBL_Referencia_GReferenciaId");
 
+                    b.HasOne("SistemaLlantas.Domain.Entities.Referencia", "ReferenciaReencauche")
+                        .WithMany()
+                        .HasForeignKey("ReferenciaReencaucheId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TBL_Llanta_TBL_Referencia_GReferenciaReencaucheId");
+
                     b.HasOne("SistemaLlantas.Domain.Entities.TipoLlanta", "TipoLlanta")
                         .WithMany()
                         .HasForeignKey("TipoLlantaId")
@@ -4561,6 +4580,8 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                     b.Navigation("MarcaReencauche");
 
                     b.Navigation("Referencia");
+
+                    b.Navigation("ReferenciaReencauche");
 
                     b.Navigation("TipoLlanta");
                 });
@@ -4749,7 +4770,14 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_TBL_Referencia_TBL_Marca_GMarcaId");
 
+                    b.HasOne("SistemaLlantas.Domain.Entities.TipoLlanta", "TipoLlanta")
+                        .WithMany()
+                        .HasForeignKey("TipoLlantaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Marca");
+
+                    b.Navigation("TipoLlanta");
                 });
 
             modelBuilder.Entity("SistemaLlantas.Domain.Entities.RolPermiso", b =>

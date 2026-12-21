@@ -80,7 +80,7 @@ public sealed partial class CargaMasivaController(LlantasDbContext db,IVehiculoS
    if(!codes.Add(Value("CodigoLlanta")))Error("CodigoLlanta","Identificador duplicado en el archivo o en el sistema.");
    if(!serials.Add(Value("Serial")))Error("Serial","Serial duplicado en el archivo o en el sistema.");
    var parsed=decimal.TryParse(Value("ProfundidadInicial"),NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var depth);
-   if(!parsed || depth < 0m || depth > 100m)Error("ProfundidadInicial","Debe ser un número entre 0 y 100.");
+   if(!parsed || depth < 0m || depth > 25m)Error("ProfundidadInicial","Debe ser un número entre 0 y 25.");
    var dto=new GuardarLlantaDto{
     Codigo=Value("CodigoLlanta").ToUpperInvariant(),Serial=Value("Serial").ToUpperInvariant(),
     MarcaId=brand?.Id??Guid.Empty,ReferenciaId=reference?.Id??Guid.Empty,
@@ -95,7 +95,7 @@ public sealed partial class CargaMasivaController(LlantasDbContext db,IVehiculoS
    {
     var member=validation.MemberNames.First();
     var field=member switch{nameof(GuardarLlantaDto.Codigo)=>"CodigoLlanta",nameof(GuardarLlantaDto.UbicacionActual)=>"Ubicacion",_=>member};
-    Error(field,member==nameof(GuardarLlantaDto.ProfundidadInicial)?"Debe ser un número entre 0 y 100.":validation.ErrorMessage!);
+    Error(field,member==nameof(GuardarLlantaDto.ProfundidadInicial)?"Debe ser un número entre 0 y 25.":validation.ErrorMessage!);
    }
    if(errors.Count==before)tires.Add(dto);
   }

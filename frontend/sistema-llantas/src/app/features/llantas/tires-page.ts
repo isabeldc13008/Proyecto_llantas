@@ -215,7 +215,7 @@ export class TiresPage implements OnInit {
     this.error.set('');
     forkJoin({
       list: this.api.list(page, this.search.value, this.sortBy, this.filterValues),
-      metrics: this.api.metrics(this.search.value, this.filterValues),
+      metrics: this.api.metrics('', {}),
     }).subscribe({
       next: (r) => {
         this.tires.set(r.list.items);
@@ -320,12 +320,10 @@ export class TiresPage implements OnInit {
   }
   toggle(t: Tire) {
     if (confirm(`¿Desea ${t.activo ? 'inactivar' : 'activar'} la llanta ${t.codigo}?`))
-      this.api
-        .setActive(t.id, !t.activo)
-        .subscribe({
-          next: () => this.load(this.page()),
-          error: (e) => this.error.set(e.userMessage),
-        });
+      this.api.setActive(t.id, !t.activo).subscribe({
+        next: () => this.load(this.page()),
+        error: (e) => this.error.set(e.userMessage),
+      });
   }
   showHistory(t: Tire) {
     this.openHistory(t.id, false);
@@ -367,7 +365,11 @@ export class TiresPage implements OnInit {
         this.detailLoading.set(false);
       },
       error: (e) => {
-        this.error.set(fromDeepLink ? 'No se encontró la llanta solicitada.' : e.userMessage);
+        this.error.set(
+          fromDeepLink
+            ? 'No se encontró la llanta solicitada.'
+            : (e.userMessage ?? 'No se pudo cargar la ficha de la llanta.'),
+        );
         this.detailLoading.set(false);
         if (fromDeepLink) this.clearDeepLink();
       },

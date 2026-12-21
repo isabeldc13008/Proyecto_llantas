@@ -49,7 +49,7 @@ public sealed partial class OperacionService
   var activities=await db.ActividadesProgramadas.Where(a=>activityIds.Contains(a.Id)).ToDictionaryAsync(a=>a.Id,ct);
   foreach(var s in solicitudes.Where(s=>s.ActividadProgramadaId.HasValue))
   {
-   if(!activities.TryGetValue(s.ActividadProgramadaId!.Value,out var a)||!a.Activo||a.GrupoProgramacionId!=group||a.VehiculoId!=vehicle.Id||a.CentroId!=vehicle.CentroId||a.LlantaId!=s.LlantaId||a.PosicionVehiculoId!=s.PosicionDestinoId||a.Estado is EstadoActividad.Cancelada or EstadoActividad.Cumplida)throw new ConflictoException("La asignación o el grupo de la programación cambió. Actualiza el trabajo.");
+   if(!activities.TryGetValue(s.ActividadProgramadaId!.Value,out var a)||!a.Activo||a.GrupoProgramacionId!=group||a.VehiculoId!=vehicle.Id||a.CentroId!=vehicle.CentroId||(a.LlantaId.HasValue&&a.LlantaId!=s.LlantaId)||(a.PosicionVehiculoId.HasValue&&a.PosicionVehiculoId!=s.PosicionDestinoId)||a.Estado is EstadoActividad.Cancelada or EstadoActividad.Cumplida)throw new ConflictoException("La asignación o el grupo de la programación cambió. Actualiza el trabajo.");
   }
   // Resolve both destination states before closing any assignment.
   var mounted=await ObtenerEstadoAsync("MONTADA",ct);

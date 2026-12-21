@@ -27,6 +27,8 @@ public sealed class Llanta : EntidadAuditable
     public int NumeroReencauches { get; set; }
     public Guid? MarcaReencaucheId { get; set; }
     public Marca? MarcaReencauche { get; set; }
+    public Guid? ReferenciaReencaucheId { get; set; }
+    public Referencia? ReferenciaReencauche { get; set; }
     public decimal? ProfundidadInicial { get; set; }
     public DateOnly FechaIngreso { get; set; }
     public string? Observaciones { get; set; }
