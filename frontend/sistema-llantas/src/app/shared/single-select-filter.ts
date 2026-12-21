@@ -10,15 +10,16 @@ import {MultiSelectOption} from './multi-select-filter';
   <section class="popover" role="dialog" [attr.aria-label]="label" (pointerdown)="$event.stopPropagation()">
    <header><strong>{{label}}</strong><button type="button" aria-label="Cerrar selector" (click)="close()">×</button></header>
    <div class="commands"><button type="button" (click)="searchVisible.set(!searchVisible())" [attr.aria-expanded]="searchVisible()">⌕ Buscar</button>@if(clearable){<button type="button" (click)="clear()">Limpiar</button>}</div>
-   @if(searchVisible()){<label class="search"><span>Buscar</span><input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Escribe para filtrar"></label>}
+   @if(searchVisible()){<label class="search"><span>Buscar</span><input type="search" [ngModel]="search()" (ngModelChange)="onSearch($event)" placeholder="Escribe para filtrar"></label>}
    <div class="options">@for(option of filtered();track option.value){<label [class.selected]="value===option.value"><input type="radio" [name]="label" [checked]="value===option.value" (change)="choose(option.value)"><span>{{option.label}}</span></label>}@empty{<p>{{emptyMessage()}}</p>}</div>
   </section>
  }
 </div>`,styleUrl:'./multi-select-filter.scss'})
 export class SingleSelectFilter{
  @Input()label='';@Input()options:MultiSelectOption[]=[];@Input()value='';@Input()loading=false;@Input()error='';@Input()disabled=false;@Input()placeholder='Seleccionar';@Input()clearable=true;
- @Output()valueChange=new EventEmitter<string>();open=signal(false);search=signal('');searchVisible=signal(false);
+ @Output()valueChange=new EventEmitter<string>();@Output()searchChange=new EventEmitter<string>();open=signal(false);search=signal('');searchVisible=signal(false);
  constructor(private host:ElementRef<HTMLElement>){}
+ onSearch(v:string){this.search.set(v);this.searchChange.emit(v);}
  filtered(){const term=this.searchVisible()?this.search().trim().toLocaleLowerCase('es'):'';return term?this.options.filter(x=>x.label.toLocaleLowerCase('es').includes(term)):this.options;}
  toggle(e?:Event){e?.stopPropagation();if(this.disabled)return;if(this.open())this.close();else{this.searchVisible.set(false);this.open.set(true);}}
  choose(value:string){this.value=value;this.valueChange.emit(value);this.close();}

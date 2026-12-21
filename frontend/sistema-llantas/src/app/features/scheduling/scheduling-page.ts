@@ -53,6 +53,8 @@ export class SchedulingPage implements OnInit {
   rows = signal<Schedule[]>([]);
   centers = signal<Option[]>([]);
   vehicles = signal<VehicleSummary[]>([]);
+  vehicleLoading = signal(false);
+  private vehicleSearchTimer: ReturnType<typeof setTimeout> | null = null;
   technicians = signal<Technician[]>([]);
   needs = signal<PlanRow[]>([]);
   message = signal('');
@@ -224,7 +226,7 @@ export class SchedulingPage implements OnInit {
         firstValueFrom(this.catalogs.all('centros', true)),
         firstValueFrom(
           this.http.get<{ items: VehicleSummary[] }>('/api/operaciones/vehiculos', {
-            params: { search: '', pageSize: 1000 },
+            params: { search: '', pageSize: 50 },
           }),
         ),
         firstValueFrom(this.api.technicians()),
@@ -654,6 +656,22 @@ export class SchedulingPage implements OnInit {
   local(v: string) {
     const d = new Date(v);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  searchVehicles(term: string) {
+    if (this.vehicleSearchTimer) clearTimeout(this.vehicleSearchTimer);
+    this.vehicleSearchTimer = setTimeout(async () => {
+      this.vehicleLoading.set(true);
+      try {
+        const r = await firstValueFrom(
+          this.http.get<{ items: VehicleSummary[] }>('/api/operaciones/vehiculos', {
+            params: { search: term.trim(), pageSize: 50 },
+          }),
+        );
+        this.vehicles.set(r.items);
+      } finally {
+        this.vehicleLoading.set(false);
+      }
+    }, 300);
   }
   calColor(estado: string): string {
     const m: Record<string, string> = {

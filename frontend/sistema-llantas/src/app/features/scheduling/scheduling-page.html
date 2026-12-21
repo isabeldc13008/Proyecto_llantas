@@ -58,7 +58,7 @@
   <div class="sf-body">
     @if(modalStep()===1){
       <div class="sf-grid">
-        <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [value]="form.vehicleId" (valueChange)="pickVehicle($event)"/>
+        <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [loading]="vehicleLoading()" [value]="form.vehicleId" (valueChange)="pickVehicle($event)" (searchChange)="searchVehicles($event)"/>
         <app-single-select-filter label="Tipo de actividad" [clearable]="false" [options]="typeOptions" [value]="form.tipo" (valueChange)="changeType($event)"/>
         <app-single-select-filter label="Prioridad" [clearable]="false" [options]="priorityOptions" [value]="form.prioridad" (valueChange)="form.prioridad=$event"/>
         <app-single-select-filter label="Origen" [clearable]="false" [options]="originOptions" [value]="form.origen" (valueChange)="form.origen=$event"/>
@@ -104,7 +104,7 @@
 <nav class="steps" aria-label="Pasos"><span [class.current]="mountStep()===1">1 Vehículo y tipo</span><span [class.current]="mountStep()===2">2 Asignación</span><span [class.current]="mountStep()===3">3 Técnico y fechas</span></nav>
 @if(mountStep()===1){
   <div class="sf-grid">
-    <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [value]="form.vehicleId" (valueChange)="pickMountVehicle($event)"/>
+    <app-single-select-filter label="Vehículo" placeholder="Buscar placa o número interno" [options]="vehicleOptions()" [loading]="vehicleLoading()" [value]="form.vehicleId" (valueChange)="pickMountVehicle($event)" (searchChange)="searchVehicles($event)"/>
   </div>
   @if(mountLoading()){<p class="sf-hint" role="status">Cargando posiciones…</p>}
   @if(mountVehicle();as v){<p class="sf-hint">{{v.numeroInterno}} · {{v.placa}} · {{v.configuracion??v.tipo}} · {{v.centro}}</p>}
