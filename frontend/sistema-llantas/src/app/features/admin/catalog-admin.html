@@ -52,7 +52,7 @@
   } @else if(selected().key==='usuarios'){
    <section class="user-section"><h3>Datos de cuenta</h3>
     <label>Correo corporativo<input [(ngModel)]="username" [disabled]="!!editingId" type="email" placeholder="nombre@edinsa.com.co" autocomplete="off"></label><label>Nombre<input [(ngModel)]="nombre"></label>
-    <p class="muted">El acceso se realiza mediante inicio de sesión con Microsoft. No se requiere contraseña interna.</p>
+    @if(auth.entra.enabled()){<p class="muted">El acceso se realiza mediante inicio de sesión con Microsoft. No se requiere contraseña interna.</p>}@else{<label>Contraseña @if(!editingId){<small>(requerida)</small>}@else{<small>(dejar vacío para mantener)</small>}<input type="password" [(ngModel)]="password" autocomplete="new-password" [placeholder]="editingId?'Sin cambios':'Nueva contraseña'"></label>}
    </section>
    <section class="user-section"><h3>Rol y accesos</h3><label>Rol<select [(ngModel)]="roleId"><option value="">Selecciona un rol</option>@for(role of roles();track role.id){<option [value]="role.id">{{role.nombre}}</option>}</select></label>
     <div class="role-access" aria-live="polite"><h4>Accesos del rol</h4>@if(roleId){<div class="access-chips">@for(module of modules(roleId);track module){<span>{{module}}</span>}@empty{<small>Sin módulos visibles</small>}</div>}@else{<p>Selecciona un rol para ver sus accesos.</p>}</div>
