@@ -200,31 +200,6 @@ export class MovementsPage implements OnInit {
       this.mileage >= (this.detail()?.kilometraje ?? 0)
     );
   }
-  canExecutePlan() {
-    return (
-      !this.busy() &&
-      !this.editingPlan &&
-      this.mileageReady() &&
-      !!this.planned()?.asignaciones.some(
-        (p) => p.estado === 'APROBADO' && this.planSelected[p.solicitudId!],
-      )
-    );
-  }
-  canSubmitSet() {
-    return (
-      !this.busy() &&
-      this.mileageReady() &&
-      !!this.reason.trim() &&
-      this.assignments.length > 0 &&
-      this.assignments.every(
-        (p) =>
-          !p.llantaActualId ||
-          (!!p.destinoRetirada &&
-            (p.destinoRetirada !== 'Posicion' || !!p.posicionRetiradaId) &&
-            (p.destinoRetirada !== 'Traslado' || !!p.centroRetiradaId)),
-      )
-    );
-  }
   canSubmitOperation() {
     return (
       !this.busy() &&
@@ -607,6 +582,21 @@ export class MovementsPage implements OnInit {
       this.busy.set(false);
     }
   }
+  canExecutePlan(): boolean {
+    if (this.editingPlan || !this.planned()) return false;
+    return this.planned()!.asignaciones.some(
+      (p) => p.estado === 'APROBADO' && this.planSelected[p.solicitudId!],
+    );
+  }
+  canSubmitSet(): boolean {
+    const minimum = this.detail()?.kilometraje ?? 0;
+    return (
+      this.assignments.length > 0 &&
+      !!this.reason &&
+      this.assignments.every((a) => !!a.destinoRetirada) &&
+      (this.mileage === null || this.mileage >= minimum)
+    );
+  }
   async editPlan() {
     this.planDraft = structuredClone(this.planned()?.asignaciones ?? []);
     this.editingPlan = true;
@@ -730,3 +720,4 @@ export class MovementsPage implements OnInit {
     }
   }
 }
+
