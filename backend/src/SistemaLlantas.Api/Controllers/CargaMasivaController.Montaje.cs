@@ -98,12 +98,10 @@ public sealed partial class CargaMasivaController
         var dims=await db.Dimensiones.AsNoTracking().Where(x=>x.Activo).ToListAsync(ct);
         var types=await db.TiposLlanta.AsNoTracking().Where(x=>x.Activo).ToListAsync(ct);
         var states=await db.EstadosLlanta.AsNoTracking().Where(x=>x.Activo).ToListAsync(ct);
-        var existing=await db.Llantas.IgnoreQueryFilters().AsNoTracking().Select(x=>new{x.IdentificadorOriginal,x.Serial}).ToListAsync(ct);
-        var ids=existing.Where(x=>x.IdentificadorOriginal!=null).Select(x=>x.IdentificadorOriginal!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var serials=existing.Where(x=>x.Serial!=null).Select(x=>x.Serial!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var serials=(await db.Llantas.IgnoreQueryFilters().AsNoTracking().Select(x=>x.Serial).Where(x=>x!=null).ToListAsync(ct)).Select(x=>x!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var positions=mode=="montaje"?await db.PosicionesVehiculo.AsNoTracking().Include(x=>x.EjeVehiculo).ThenInclude(x=>x.Vehiculo).Where(x=>x.Activo&&x.EjeVehiculo.Activo&&x.EjeVehiculo.Vehiculo.Activo).ToListAsync(ct):[];
         var occupied=mode=="montaje"?(await db.AsignacionesLlantaPosicion.AsNoTracking().Where(x=>x.EsActiva).Select(x=>x.PosicionVehiculoId).ToListAsync(ct)).ToHashSet():[];
-        var r=ValidateImportRows(rows,mode,centers,brands,refs,dims,types,states,ids,serials,positions,occupied,User.AlcanceCentros(),User.Username());
+        var r=ValidateImportRows(rows,mode,centers,brands,refs,dims,types,states,serials,positions,occupied,User.AlcanceCentros(),User.Username());
         return (r.Rows,r.Errors,r.Warnings);
     }
 
@@ -111,11 +109,10 @@ public sealed partial class CargaMasivaController
     public static (List<ImportRow> Rows,List<RowError> Errors,List<RowWarning> Warnings) ValidateImportRows(
         List<Dictionary<string,string>> rows,string mode,IReadOnlyList<Centro> centers,IReadOnlyList<Marca> brands,
         IReadOnlyList<Referencia> refs,IReadOnlyList<Dimension> dims,IReadOnlyList<TipoLlanta> types,IReadOnlyList<EstadoLlanta> states,
-        IEnumerable<string> originalIds,IEnumerable<string> originalSerials,IReadOnlyList<PosicionVehiculo> positions,
+        IEnumerable<string> originalSerials,IReadOnlyList<PosicionVehiculo> positions,
         IEnumerable<Guid> occupiedIds,AlcanceCentros scope,string username)
     {
         var result=new List<ImportRow>();var errors=new List<RowError>();var warnings=new List<RowWarning>();
-        var ids=originalIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var serials=originalSerials.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var occupied=occupiedIds.ToHashSet();
         for(int i=0;i<rows.Count;i++)
@@ -139,16 +136,15 @@ public sealed partial class CargaMasivaController
             if(rf is not null&&type is not null&&rf.TipoLlantaId is not null&&rf.TipoLlantaId!=type.Id)E("Referencia",$"La referencia '{rf.Nombre}' es de tipo '{rf.TipoLlanta?.Nombre}' y no de tipo '{type.Nombre}'.");
             if(brand?.Abreviatura is not {Length:2} abbr || abbr.Any(c=>c is < 'A' or > 'Z'))E("Marca","La marca requiere abreviatura de dos letras A-Z configurada.");
             if(center is not null&&!scope.Autoriza(center.Id))E("Centro","Centro fuera del alcance autorizado.");
-            var originalInput=V("IdentificadorOriginal").ToUpperInvariant();
-            if(originalInput.Length>100)E("IdentificadorOriginal","Máximo 100 caracteres.");
-            var original=originalInput.Length>0?originalInput:(V("Serial").ToUpperInvariant() is {Length:>0} s?s:"GEN-"+(i+2).ToString("D6"));
-            if(originalInput.Length>0&&!ids.Add(original))E("IdentificadorOriginal","Duplicado en el archivo o en el sistema.");
-            else ids.Add(original);
+            
             var serial=V("Serial").ToUpperInvariant();if(serial.Length>100)E("Serial","Máximo 100 caracteres.");
             if(serial!=""&&!serials.Add(serial))E("Serial","Serial duplicado.");
             decimal? depth=null;{var v=V("ProfundidadInicial");if(v!=""){if(!decimal.TryParse(v,System.Globalization.NumberStyles.AllowDecimalPoint|System.Globalization.NumberStyles.AllowLeadingSign,System.Globalization.CultureInfo.InvariantCulture,out var d)||d<0||decimal.Round(d,2)!=d){E("ProfundidadInicial","Número mayor o igual a 0, máximo dos decimales y punto decimal.");}else{if(d>25){E("ProfundidadInicial","Profundidad máxima permitida es 25 mm.");}else{depth=d;}}}else{E("ProfundidadInicial","Obligatorio.");}}Number("ProfundidadInterior",25);Number("ProfundidadCentral",25);Number("ProfundidadExterior",25);
             int? life=null;
             if(V("Vida")!=""){if(!int.TryParse(V("Vida"),out var n)||n<1)E("Vida","Entero mayor o igual a 1.");else if(n>5)E("Vida","Vida máxima permitida es 5 (hasta 4 reencauches).");else life=n;}
+            Marca? marcaReenc=null;Referencia? refReenc=null;
+            if(life.HasValue&&life.Value>1){if(V("MarcaReencauche")=="")E("MarcaReencauche","Obligatorio para llantas reencauchadas.");else{var mrm=brands.Where(x=>string.Equals(x.Codigo,V("MarcaReencauche"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Nombre,V("MarcaReencauche"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Abreviatura,V("MarcaReencauche"),StringComparison.OrdinalIgnoreCase)==true).Take(2).ToList();if(mrm.Count!=1)E("MarcaReencauche","Cat\u00e1logo inexistente o ambiguo.");else marcaReenc=mrm[0];}if(V("BandaReencauche")=="")E("BandaReencauche","Obligatorio para llantas reencauchadas.");else if(marcaReenc!=null){var rrm=refs.Where(x=>x.MarcaId==marcaReenc.Id&&(string.Equals(x.Codigo,V("BandaReencauche"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Nombre,V("BandaReencauche"),StringComparison.OrdinalIgnoreCase))).Take(2).ToList();if(rrm.Count!=1)E("BandaReencauche","Cat\u00e1logo inexistente o ambiguo.");else refReenc=rrm[0];}}
+            else{if(V("MarcaReencauche")!="")E("MarcaReencauche","Solo aplica para llantas reencauchadas (Vida > 1).");if(V("BandaReencauche")!="")E("BandaReencauche","Solo aplica para llantas reencauchadas (Vida > 1).");}
             PosicionVehiculo? position=null;DateTimeOffset? date=null;decimal? km=null;
             if(mode=="montaje")
             {
@@ -171,7 +167,7 @@ public sealed partial class CargaMasivaController
             }
             else if(state?.Codigo=="MONTADA")E("Estado","Solo inventario no puede declarar un montaje.");
             if(errors.Count!=before)continue;
-            var tire=new Llanta("PENDIENTE",serial){IdentificadorOriginal=original,MarcaId=brand!.Id,ReferenciaId=rf!.Id,DimensionId=dim!.Id,TipoLlantaId=type!.Id,CentroId=center!.Id,EstadoLlantaId=state!.Id,ProfundidadInicial=depth,NumeroReencauches=life.HasValue?life.Value-1:0,UsuarioCreacion=username,UbicacionActual=position is null?"Inventario":$"{position.EjeVehiculo.Vehiculo.Placa} / {position.Codigo}"};
+            var tire=new Llanta("PENDIENTE",serial){MarcaId=brand!.Id,ReferenciaId=rf!.Id,DimensionId=dim!.Id,TipoLlantaId=type!.Id,CentroId=center!.Id,EstadoLlantaId=state!.Id,ProfundidadInicial=depth,NumeroReencauches=life.HasValue?life.Value-1:0,MarcaReencaucheId=marcaReenc?.Id,ReferenciaReencaucheId=refReenc?.Id,UsuarioCreacion=username,UbicacionActual=position is null?"Inventario":$"{position.EjeVehiculo.Vehiculo.Placa} / {position.Codigo}"};
             result.Add(new(i+2,tire,position,date,km));
         }
         return (result,errors,warnings);
