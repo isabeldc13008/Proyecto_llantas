@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaLlantas.Api.Security;
@@ -60,10 +60,11 @@ public sealed partial class ServiciosLlantaController
    var traslado=new AlcanceCentros(false,new[]{dto.CentroOrigenId,dto.CentroDestinoId});
    foreach(var o in orders)
    {
-    if(dto.CentroOrigenId!=dto.CentroDestinoId)await ciclo.TrasladarCentroAsync(o.LlantaId,new(destino.Id,$"Envío disposición {lot.Codigo}",dto.Observaciones),User.Username(),traslado,ct);
-    else await operaciones.MoverAsync(new(){LlantaId=o.LlantaId,TipoDestino="Traslado",Motivo=$"Envío disposición {lot.Codigo}",Observaciones=dto.Observaciones},User.Username(),a,ct);
-    o.LoteDisposicionFinal=lot;o.Estado="EN_TRANSITO_DISPOSICION";o.FechaEnvio=dto.FechaSalida;o.UsuarioModificacion=User.Username();o.FechaModificacion=DateTimeOffset.UtcNow;
+     if(dto.CentroOrigenId!=dto.CentroDestinoId)await ciclo.TrasladarCentroAsync(o.LlantaId,new(destino.Id,$"Env\u00edo disposici\u00f3n {lot.Codigo}",dto.Observaciones),User.Username(),traslado,ct);
+     o.LoteDisposicionFinal=lot;o.FechaEnvio=dto.FechaSalida;o.UsuarioModificacion=User.Username();o.FechaModificacion=DateTimeOffset.UtcNow;
+     if(dto.CentroOrigenId==dto.CentroDestinoId){await operaciones.MoverAsync(new(){LlantaId=o.LlantaId,TipoDestino="Inventario",Motivo=$"Recepci\u00f3n disposici\u00f3n {lot.Codigo}",Observaciones=dto.Observaciones},User.Username(),a,ct);o.Estado="PENDIENTE_DISPOSICION";o.FechaRecepcion=dto.FechaSalida;}else{o.Estado="EN_TRANSITO_DISPOSICION";}
    }
+    if(dto.CentroOrigenId==dto.CentroDestinoId){lot.Receptor=User.Username();ActualizarEstadoLote(lot);}
    await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return lot.Id;
   });
   return Created(string.Empty,(await LotesDisposicion(ct)).Single(l=>l.Id==id));
