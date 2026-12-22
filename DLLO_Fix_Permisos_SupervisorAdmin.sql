@@ -5,23 +5,22 @@
 
 BEGIN TRANSACTION;
 
--- Agregar centros.ver_todos a SUPERVISOR_ADMINISTRADOR si no lo tiene
-INSERT INTO RolesPermisos (RolId, PermisoId, UsuarioCreacion)
+INSERT INTO TBL_RolPermiso (RolId, PermisoId, UsuarioCreacion)
 SELECT r.Id, p.Id, 'migration-fix-autorizaciones'
-FROM RolesSistema r
-CROSS JOIN PermisosSistema p
+FROM TBL_Rol r
+CROSS JOIN TBL_Permiso p
 WHERE r.Codigo = 'SUPERVISOR_ADMINISTRADOR'
   AND p.Codigo = 'centros.ver_todos'
   AND NOT EXISTS (
-    SELECT 1 FROM RolesPermisos rp
+    SELECT 1 FROM TBL_RolPermiso rp
     WHERE rp.RolId = r.Id AND rp.PermisoId = p.Id
   );
 
--- Verificar (debe retornar 1 fila)
+-- Verificar (debe retornar 1 fila antes de COMMIT)
 SELECT r.Codigo AS Rol, p.Codigo AS Permiso
-FROM RolesSistema r
-JOIN RolesPermisos rp ON rp.RolId = r.Id
-JOIN PermisosSistema p ON p.Id = rp.PermisoId
+FROM TBL_Rol r
+JOIN TBL_RolPermiso rp ON rp.RolId = r.Id
+JOIN TBL_Permiso p ON p.Id = rp.PermisoId
 WHERE r.Codigo = 'SUPERVISOR_ADMINISTRADOR'
   AND p.Codigo = 'centros.ver_todos';
 
