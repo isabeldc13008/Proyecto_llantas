@@ -13,6 +13,7 @@ internal static class ExistingDatabaseSchemaConfiguration
             b.ToTable("TBL_ActividadProgramada", "dbo");
             b.Property(x => x.Id).HasColumnName("GId");
             b.Property(x => x.Activo).HasColumnName("BActivo");
+            b.Property(x => x.AlcanceIntervencion).HasColumnName("SAlcanceIntervencion");
             b.Property(x => x.CentroId).HasColumnName("GCentroId");
             b.Property(x => x.Estado).HasColumnName("NEstado");
             b.Property(x => x.FechaCreacion).HasColumnName("DFechaCreacion");

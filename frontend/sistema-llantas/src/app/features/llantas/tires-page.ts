@@ -10,6 +10,8 @@ import { DataTableToolbar, TableColumn, TableFilter } from '../../shared/data-ta
 import { AuthService } from '../../core/auth/auth.service';
 import { TireLifecycleDrawer } from './tire-lifecycle-drawer';
 
+type TireRow = Tire & { compromiso?: string | null };
+
 @Component({
   selector: 'app-tires-page',
   imports: [CommonModule, FormsModule, ReactiveFormsModule, DataTableToolbar, TireLifecycleDrawer],
@@ -23,7 +25,7 @@ export class TiresPage implements OnInit {
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
-  tires = signal<Tire[]>([]);
+  tires = signal<TireRow[]>([]);
   total = signal(0);
   page = signal(1);
   loading = signal(true);
@@ -44,6 +46,8 @@ export class TiresPage implements OnInit {
   search = this.fb.control('', { nonNullable: true });
   detail = signal<TireDetail | null>(null);
   detailLoading = signal(false);
+  detailError = signal('');
+  private failedTireId = '';
   transferCenter = '';
   transferReason = '';
   transferNotes = '';
@@ -357,15 +361,20 @@ export class TiresPage implements OnInit {
   options(type: string) {
     return this.catalogs()[type] ?? [];
   }
+  retryHistory() {
+    this.openHistory(this.failedTireId, false);
+  }
   private openHistory(id: string, fromDeepLink: boolean) {
     this.detailLoading.set(true);
+    this.detailError.set('');
     this.api.history(id).subscribe({
       next: (x) => {
         this.detail.set(x);
         this.detailLoading.set(false);
       },
       error: (e) => {
-        this.error.set(
+        this.failedTireId = id;
+        this.detailError.set(
           fromDeepLink
             ? 'No se encontró la llanta solicitada.'
             : (e.userMessage ?? 'No se pudo cargar la ficha de la llanta.'),

@@ -11,6 +11,8 @@ public sealed record LlantaResumenDto(
 {
     public Guid? MarcaReencaucheId { get; init; }
     public string? MarcaReencauche { get; init; }
+    // Motivo por el que una llanta que parece libre no está disponible para montaje.
+    public string? Compromiso { get; init; }
     public bool EsReencauchada => NumeroReencauches > 0;
     public long Vida => (long)NumeroReencauches + 1;
 }

@@ -16,13 +16,9 @@ public sealed class InventarioController(LlantasDbContext db) : ControllerBase
     {
         var q = Alcanzables();
 
-        var disponibles = await q.CountAsync(
-            x => x.EstadoLlanta.PermiteMontaje
-                && !db.AsignacionesLlantaPosicion.Any(
-                    a => a.LlantaId == x.Id && a.EsActiva
-                ),
-            ct
-        );
+        // Misma regla que el selector de montaje.
+        var libres = SistemaLlantas.Infrastructure.Services.LlantasDisponibles.Consulta(db).Select(d => d.Id);
+        var disponibles = await q.CountAsync(x => libres.Contains(x.Id), ct);
 
         var reparacion = await q.CountAsync(
             x => x.EstadoLlanta.Codigo.Contains("REPAR"),

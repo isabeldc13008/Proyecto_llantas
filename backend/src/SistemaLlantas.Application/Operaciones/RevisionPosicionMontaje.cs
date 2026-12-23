@@ -7,8 +7,8 @@ public sealed record DestinoRetirada(string Tipo,Guid? PosicionId=null,Guid? Cen
 public sealed record DecisionPosicionDto(string Accion,string RowVersion,string? Motivo,DestinoRetirada? Destino=null);
 public sealed record CorregirPosicionDto(string RowVersion,Guid LlantaId,DestinoRetirada? Destino,string Motivo,string? Observaciones,Guid? LlantaActualId=null);
 public sealed record EjecutarPosicionesDto(decimal Kilometraje,IReadOnlyList<VersionPosicion> Posiciones);
-public sealed record VersionPosicion(Guid Id,string RowVersion);
-public sealed record RevisionMontaje(string Accion,string Usuario,DateTimeOffset Fecha,string? Motivo,string Anterior,string Nuevo);
+public sealed record VersionPosicion(Guid Id,string RowVersion,DestinoRetirada? Destino=null,string? MotivoDestino=null);
+public sealed record RevisionMontaje(string Accion,string Usuario,DateTimeOffset Fecha,string? Motivo,string Anterior,string Nuevo,string? Detalle=null);
 
 public static class RevisionPosicionMontaje
 {
@@ -21,10 +21,16 @@ public static class RevisionPosicionMontaje
   if(d is null||d.Tipo is not ("Inventario" or "Reparacion" or "Reencauche" or "Posicion" or "Traslado"))throw new ValidacionException("Selecciona un destino permitido para la llanta retirada.");
   if((d.Tipo=="Posicion")!=d.PosicionId.HasValue||(d.Tipo=="Traslado")!=d.CentroId.HasValue||d.PosicionId==Guid.Empty||d.CentroId==Guid.Empty)throw new ValidacionException("El destino requiere únicamente su posición o centro correspondiente.");
  }
- public static void Registrar(SolicitudOperacion s,string accion,string usuario,string? motivo,string anterior)
+ public const string CambioDestinoEjecucion="CAMBIO_DESTINO_EJECUCION";
+ public const string MarcaCambioEjecucion="cambiado en ejecución";
+ public const int MaximoMotivoDestino=200;
+ private static List<RevisionMontaje> Historial(SolicitudOperacion s)=>string.IsNullOrEmpty(s.HistorialRevisionJson)?[]:JsonSerializer.Deserialize<List<RevisionMontaje>>(s.HistorialRevisionJson)!;
+ /// <summary>Texto del cambio de destino hecho al ejecutar; null si se respetó el aprobado.</summary>
+ public static string? CambioDestino(SolicitudOperacion s)=>Historial(s).LastOrDefault(h=>h.Accion==CambioDestinoEjecucion)?.Detalle;
+ public static void Registrar(SolicitudOperacion s,string accion,string usuario,string? motivo,string anterior,string? detalle=null)
  {
-  var log=string.IsNullOrEmpty(s.HistorialRevisionJson)?new List<RevisionMontaje>():JsonSerializer.Deserialize<List<RevisionMontaje>>(s.HistorialRevisionJson)!;
-  log.Add(new(accion,usuario,DateTimeOffset.UtcNow,motivo,anterior,Foto(s)));s.HistorialRevisionJson=JsonSerializer.Serialize(log);s.UsuarioModificacion=usuario;
+  var log=Historial(s);
+  log.Add(new(accion,usuario,DateTimeOffset.UtcNow,motivo,anterior,Foto(s),detalle));s.HistorialRevisionJson=JsonSerializer.Serialize(log);s.UsuarioModificacion=usuario;
  }
  public static string Foto(SolicitudOperacion s)=>JsonSerializer.Serialize(new{s.LlantaId,s.PosicionDestinoId,s.LlantaDesplazadaId,Destino=Destino(s),s.Motivo,s.Observaciones,Estado=s.Estado.ToString()});
  public static void AplicarDestino(SolicitudOperacion s,DestinoRetirada d){ValidarDestino(d,s.LlantaDesplazadaId.HasValue);s.DestinoDesplazada=d.Tipo;s.PosicionDestinoDesplazadaId=d.PosicionId;s.CentroDestinoId=d.CentroId;}

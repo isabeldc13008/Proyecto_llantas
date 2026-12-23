@@ -74,4 +74,6 @@ public sealed class ActividadProgramada : EntidadAuditable
     public string Origen { get; set; } = "MANUAL";
     public Guid? OrigenEntidadId { get; set; }
     public string? IdempotencyKey { get; set; }
+    // Alcance declarado (informativo): codigos separados por coma.
+    public string? AlcanceIntervencion { get; set; }
 }

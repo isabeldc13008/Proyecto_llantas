@@ -48,10 +48,12 @@ describe('Programar montaje asignado', () => {
     c.form.vehicleId = 'v';
     c.form.centroId = 'c';
     c.form.tecnicoUsuarioId = 'tech';
-    c.form.inicio = '2026-10-01T10:00';
-    c.form.fin = '2026-10-01T11:00';
+    c.form.origen = 'CORRECTIVO';
+    c.form.fin = '2099-10-01T11:00';
     c.mountReason = 'Cambio';
-    c.mountRows = [{ posicionId: 'p', llantaId: 'new', llantaActualId: 'old' }];
+    c.mountRows = [
+      { posicionId: 'p', llantaId: 'new', llantaActualId: 'old', destinoRetirada: 'Reparacion' },
+    ];
     const pending = c.saveMount();
     const req = http.expectOne('/api/programacion');
     expect(req.request.body.asignaciones).toEqual(c.mountRows);
@@ -59,6 +61,7 @@ describe('Programar montaje asignado', () => {
     req.flush({ id: 'saved' });
     await Promise.resolve();
     await Promise.resolve();
+    http.expectOne('/api/programacion/necesidades').flush([]);
     http.expectOne('/api/programacion').flush([]);
     await pending;
     expect(c.mountModal()).toBeFalse();
@@ -81,13 +84,20 @@ describe('Programar montaje asignado', () => {
     http.expectNone((r) => r.method === 'POST');
     expect(c.mountError()).toContain('dos posiciones');
   });
-  it('reemplazo individual solo avanza con una posición ocupada', () => {
-    c.form.tipo = 'Reemplazar llanta';
+  it('F56: no programa sin destino de la llanta retirada', async () => {
+    c.form.tipo = 'Montaje';
     c.mountStep.set(2);
-    c.mountRows = [{ posicionId: 'p', llantaId: 'new', llantaActualId: null }];
+    c.mountRows = [{ posicionId: 'p', llantaId: 'new', llantaActualId: 'old', destinoRetirada: '' }];
     c.mountNext();
     expect(c.mountStep()).toBe(2);
-    c.mountRows[0].llantaActualId = 'old';
+    expect(c.mountError()).toContain('destino');
+    await c.saveMount();
+    http.expectNone((r) => r.method === 'POST');
+  });
+  it('cambio individual avanza con una posición libre u ocupada', () => {
+    c.form.tipo = 'Montaje';
+    c.mountStep.set(2);
+    c.mountRows = [{ posicionId: 'p', llantaId: 'new', llantaActualId: null }];
     c.mountNext();
     expect(c.mountStep()).toBe(3);
   });

@@ -12,7 +12,7 @@ export function maintenanceDestination(action:MaintenanceAction,returnUrl:string
  let path='/llantas';
  if(action.tipo==='REVISAR_ALERTA')path='/alertas';
  if(action.tipo==='INSPECCIONAR')path='/inspecciones';
- if(action.tipo==='PROGRAMAR_EVALUACION'){path='/programacion';query['origen']=action.alertaId?'ALERTA':'MANUAL';if(action.alertaId)query['origenEntidadId']=action.alertaId;}
+ if(action.tipo==='PROGRAMAR_EVALUACION'){path='/programacion';query['origen']=action.alertaId?'ALERTA':'PREVENTIVO';if(action.alertaId)query['origenEntidadId']=action.alertaId;}
  return{path,query};
 }
 @Injectable({providedIn:'root'})

@@ -1,12 +1,26 @@
 ﻿import { GiroRinForm } from './giro-rin-form';
 import { MountWorkList } from './mount-work-list';
-import { MountAssignment, MountAssignmentEditor } from './mount-assignment';
+import { MountAssignment, MountAssignmentEditor, retirementLabel } from './mount-assignment';
+import {
+  RetirementChange,
+  RetirementChangeEditor,
+  emptyRetirementChange,
+  retirementBlock,
+  retirementPayload,
+} from './retirement-change';
 import { HttpClient } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom, timeout } from 'rxjs';
+import {
+  MOUNT_TYPES,
+  REPAIR_TYPES,
+  ROTATION_TYPES,
+  scopeLabel,
+  workTypeLabel,
+} from '../activities/work-type-labels';
 import { CatalogsApi } from '../../core/services/catalogs-api';
 import { AuthService } from '../../core/auth/auth.service';
 import {
@@ -25,6 +39,9 @@ interface RequestRow {
   centroDestinoId: string | null;
   fechaRecepcionDestino: string | null;
 }
+const SEND_TIMEOUT_MS = 30000;
+const NOT_ASSIGNED =
+  'No tienes acceso a este trabajo: solo el técnico asignado puede abrirlo y ejecutarlo.';
 @Component({
   host: { class: 'edinsa-workflow' },
   selector: 'app-movements-page',
@@ -34,6 +51,7 @@ interface RequestRow {
     FormsModule,
     VehicleAxleDiagram,
     MountAssignmentEditor,
+    RetirementChangeEditor,
     MountWorkList,
   ],
   templateUrl: './movements-page.html',
@@ -43,6 +61,14 @@ export class MovementsPage implements OnInit {
   private http = inject(HttpClient);
   private catalogs = inject(CatalogsApi);
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  @ViewChild(MountWorkList) workList?: MountWorkList;
+  readonly label = workTypeLabel;
+  readonly scopeLabel = scopeLabel;
+  sending = signal(false);
+  confirmation = signal('');
+  activityPending = signal(false);
+  tiresVersion = 0;
   readonly auth = inject(AuthService);
   vehicles = signal<VehicleSummary[]>([]);
   detail = signal<VehicleDetail | null>(null);
@@ -83,6 +109,7 @@ export class MovementsPage implements OnInit {
     vehiculoId: string;
     motivo: string;
     observaciones: string;
+    alcance?: string[];
     asignaciones: MountAssignment[];
   } | null>(null);
 
@@ -90,7 +117,15 @@ export class MovementsPage implements OnInit {
   confirmTipo = signal('');
   flow: 'planned' | 'unplanned' | 'rotation' | 'other' = 'unplanned';
   schedules = signal<
-    { id: string; vehiculo: string; tipo: string; estado: string; fecha: string }[]
+    {
+      id: string;
+      vehiculo: string;
+      tipo: string;
+      estado: string;
+      fecha: string;
+      tecnico?: string;
+      ajeno: boolean;
+    }[]
   >([]);
   scheduleLoading = signal(false);
   scheduleError = signal('');
@@ -103,6 +138,8 @@ export class MovementsPage implements OnInit {
     this.planned.set(null);
     this.editingPlan = false;
     this.planSelected = {};
+    this.confirmMode.set(false);
+    this.activityPending.set(false);
     this.setMode(flow === 'unplanned');
     this.resetSelection();
     if (flow === 'rotation') this.type = 'Rotación';
@@ -124,7 +161,7 @@ export class MovementsPage implements OnInit {
         rows
           .filter(
             (x) =>
-              ['Montaje', 'Reemplazar llanta', 'Cambio de juego'].includes(x.tipo) &&
+              MOUNT_TYPES.includes(x.tipo) &&
               !['Cumplida', 'Finalizada', 'Cancelada'].includes(x.estado),
           )
           .filter((x) => {
@@ -138,7 +175,9 @@ export class MovementsPage implements OnInit {
             vehiculo: x.vehiculo,
             tipo: x.tipo,
             estado: x.estado,
-            fecha: x.inicio ?? x.fecha,
+            fecha: x.fin ?? x.fechaFin ?? x.inicio ?? x.fecha,
+            tecnico: x.tecnicoNombre ?? x.tecnico,
+            ajeno: this.assignedToOther(x.tecnico),
           })),
       );
       this.schedulesLoaded = true;
@@ -158,6 +197,7 @@ export class MovementsPage implements OnInit {
     this.editingPlan = false;
     this.planSelected = {};
     this.message.set('');
+    this.confirmMode.set(false);
     this.busy.set(true);
     try {
       const plan = await firstValueFrom(
@@ -170,10 +210,9 @@ export class MovementsPage implements OnInit {
         this.http.get<VehicleDetail>('/api/operaciones/vehiculos/' + plan.vehiculoId),
       );
       this.acceptDetail(vehicle);
-      this.planned.set(plan);
+      this.setPlan(plan);
     } catch (e: any) {
-      this.messageKind.set('error');
-      this.message.set(e?.userMessage ?? 'No se pudo cargar la programación.');
+      this.notify('error', this.errorText(e, 'No se pudo cargar la programación.'));
     } finally {
       this.busy.set(false);
     }
@@ -203,6 +242,7 @@ export class MovementsPage implements OnInit {
   canSubmitOperation() {
     return (
       !this.busy() &&
+      !this.activityPending() &&
       this.mileageReady() &&
       !!this.reason.trim() &&
       !!this.selectedPosition() &&
@@ -266,14 +306,15 @@ export class MovementsPage implements OnInit {
     this.activityId = this.route.snapshot.queryParamMap.get('actividadId') ?? '';
     if (this.activityId) {
       const tipo = this.route.snapshot.queryParamMap.get('tipo') ?? '';
-      const isRotation = ['Rotación de llantas', 'Rotación'].includes(tipo);
+      const isRotation = ROTATION_TYPES.includes(tipo);
       if (isRotation) {
         this.flow = 'rotation';
         this.type = 'Rotación';
         this.setModeActive = false;
         this.vehicleId = this.route.snapshot.queryParamMap.get('vehiculoId') ?? '';
         if (this.vehicleId) await this.loadVehicle();
-      } else if (['Montaje', 'Reemplazar llanta', 'Cambio de juego'].includes(tipo)) {
+        await this.loadPendingState();
+      } else if (MOUNT_TYPES.includes(tipo)) {
         this.flow = 'planned';
         try {
           const plan = await firstValueFrom(
@@ -281,7 +322,7 @@ export class MovementsPage implements OnInit {
               '/api/actividades/' + this.activityId + '/montaje',
             ),
           );
-          this.planned.set(plan);
+          this.setPlan(plan);
           this.vehicleId = plan.vehiculoId;
           this.acceptDetail(
             await firstValueFrom(
@@ -289,8 +330,12 @@ export class MovementsPage implements OnInit {
             ),
           );
         } catch (e: any) {
-          this.message.set(
-            e?.userMessage ?? 'No se pudo cargar la asignación. Solicita revisar la programación.',
+          this.notify(
+            'error',
+            this.errorText(
+              e,
+              'No se pudo cargar la asignación. Solicita revisar la programación.',
+            ),
           );
         }
       } else {
@@ -298,11 +343,14 @@ export class MovementsPage implements OnInit {
         this.confirmTipo.set(tipo);
         this.flow = 'other';
         this.setModeActive = false;
+        // Cualquier tipo distinto de 'Montaje' exige una posición ocupada en select().
+        this.type = tipo;
         this.vehicleId = this.route.snapshot.queryParamMap.get('vehiculoId') ?? '';
         if (this.vehicleId) await this.loadVehicle();
         const posicionId = this.route.snapshot.queryParamMap.get('posicionId') ?? '';
         if (posicionId) this.selectPositionId(posicionId);
         if (this.detail()) this.stage = 'positions';
+        else if (!this.vehicleId) this.stage = 'confirm';
       }
       return;
     }
@@ -360,11 +408,11 @@ export class MovementsPage implements OnInit {
   select(p: DiagramPosition) {
     const raw = this.positions().find((x) => x.id === p.id);
     if (this.type === 'Montaje' && raw?.llantaId) {
-      this.message.set('Para montar, selecciona una posición libre.');
+      this.notify('error', 'Para montar, selecciona una posición libre.');
       return;
     }
     if (this.type !== 'Montaje' && !raw?.llantaId) {
-      this.message.set('Selecciona una posición que tenga llanta.');
+      this.notify('error', 'Selecciona una posición que tenga llanta.');
       return;
     }
     this.selectedPosition.set(p);
@@ -385,25 +433,28 @@ export class MovementsPage implements OnInit {
     this.mileage = null;
   }
   async submit() {
-    if (this.busy()) return;
+    if (this.busy() || this.activityPending()) return;
     const source = this.selectedPosition();
     if (!this.tireId || (this.type !== 'Montaje' && !source))
-      return this.message.set('Selecciona la llanta o posición origen.');
+      return this.notify('error', 'Selecciona la llanta o posición origen.');
     if (this.type === 'Montaje' && !source)
-      return this.message.set('Selecciona la posición destino libre.');
+      return this.notify('error', 'Selecciona la posición destino libre.');
     if (!this.mileageValid()) return;
-    if (!this.reason.trim()) return this.message.set('El motivo es obligatorio.');
+    if (!this.reason.trim()) return this.notify('error', 'El motivo es obligatorio.');
     if (['Desmontaje', 'Reemplazar llanta'].includes(this.type) && !this.removalDestination)
-      return this.message.set('Selecciona el destino de la llanta saliente.');
+      return this.notify('error', 'Selecciona el destino de la llanta saliente.');
     if (
       (this.type === 'Traslado' || this.removalDestination === 'Traslado') &&
       !this.destinationCenterId
     )
-      return this.message.set('Selecciona el centro destino.');
+      return this.notify('error', 'Selecciona el centro destino.');
     if (this.type === 'Reemplazar llanta') {
       const current = this.positions().find((p) => p.id === source?.id)?.llantaId;
       if (!source || !current || current === this.tireId)
-        return this.message.set('Selecciona una posición ocupada y una llanta nueva diferente.');
+        return this.notify(
+          'error',
+          'Selecciona una posición ocupada y una llanta nueva diferente.',
+        );
       this.assignments = [
         {
           posicionId: String(source.id),
@@ -419,7 +470,7 @@ export class MovementsPage implements OnInit {
       this.type === 'Rotación' &&
       (!this.destinationPositionId || this.destinationPositionId === source?.id)
     )
-      return this.message.set('Selecciona otra posición del mismo vehículo.');
+      return this.notify('error', 'Selecciona otra posición del mismo vehículo.');
     const destination =
       this.type === 'Montaje'
         ? source?.id
@@ -446,25 +497,27 @@ export class MovementsPage implements OnInit {
       kilometrajeVehiculo: this.mileage,
       actividadProgramadaId: this.activityId || null,
     };
-    this.busy.set(true);
+    this.startSending();
     try {
-      const result = await firstValueFrom(
-        this.http.post<RequestRow>('/api/operaciones/solicitudes', body),
-      );
-      this.messageKind.set('success');
-      this.message.set(
-        result.estado === 'EJECUTADO'
+      const result = await this.send<RequestRow>('/api/operaciones/solicitudes', body);
+      const executed = result.estado === 'EJECUTADO';
+      const scheduledRotation = !!this.activityId && this.type === 'Rotación' && !executed;
+      if (scheduledRotation) this.activityPending.set(true);
+      this.succeed(
+        executed
           ? 'Operación ejecutada.'
-          : 'Solicitud enviada para autorización. No se ha modificado el inventario.',
+          : scheduledRotation
+            ? 'Solicitud enviada para autorización. La rotación programada queda pendiente de autorización.'
+            : 'Solicitud enviada para autorización. No se ha modificado el inventario.',
       );
       this.resetForm();
-      await this.refresh();
     } catch (e: any) {
-      this.messageKind.set('error');
-      this.message.set(e?.userMessage ?? 'No fue posible registrar la solicitud.');
+      this.sendFailed(e, 'No fue posible registrar la solicitud.');
+      return;
     } finally {
-      this.busy.set(false);
+      this.stopSending();
     }
+    await this.reloadAfterSend();
   }
   destinationType() {
     if (this.type === 'Desmontaje') return this.removalDestination;
@@ -552,50 +605,205 @@ export class MovementsPage implements OnInit {
           ? 'Reemplazar llanta'
           : 'Montaje');
     if (!this.assignments.length || !this.reason.trim())
-      return this.message.set('Asigna llantas e ingresa el motivo.');
+      return this.notify('error', 'Asigna llantas e ingresa el motivo.');
     if (!this.mileageValid()) return;
-    if (!this.canSubmitSet())
-      return this.message.set(
-        'Selecciona el destino de cada llanta saliente y su posición o centro cuando corresponda.',
-      );
-    this.busy.set(true);
+    if (!this.canSubmitSet()) return this.notify('error', this.setBlockReason());
+    const positions = this.assignments.map((a) => this.positionLabel(a.posicionId)).join(', ');
+    this.startSending();
     try {
-      await firstValueFrom(
-        this.http.post('/api/operaciones/solicitudes', {
-          tipo,
-          vehiculoId: this.vehicleId,
-          asignaciones: this.assignments,
-          motivo: this.reason,
-          observaciones: this.notes,
-          kilometrajeVehiculo: this.mileage,
-        }),
+      await this.send('/api/operaciones/solicitudes', {
+        tipo,
+        vehiculoId: this.vehicleId,
+        asignaciones: this.assignments,
+        motivo: this.reason,
+        observaciones: this.notes,
+        kilometrajeVehiculo: this.mileage,
+      });
+      this.succeed(
+        `${workTypeLabel(tipo)} enviado para autorización. Vehículo ${this.vehicleName()}, ` +
+          `posiciones ${positions}. Queda pendiente de autorización; no se ha modificado el inventario. ` +
+          'La llanta aún no está montada: cuando Autorizaciones apruebe, ejecútala en ' +
+          '«Trabajos y correcciones»; el diagrama cambia al ejecutar.',
       );
-      this.messageKind.set('success');
-      this.message.set(tipo + ' enviado para autorización.');
       this.assignments = [];
-      this.busy.set(false);
-      this.refresh();
+      this.reason = '';
+      this.notes = '';
+      this.stage = 'vehicle';
     } catch (e: any) {
-      this.messageKind.set('error');
-      this.message.set(e?.userMessage ?? 'No fue posible enviar el cambio de juego.');
+      this.sendFailed(e, 'No fue posible enviar el montaje.');
+      return;
     } finally {
-      this.busy.set(false);
+      this.stopSending();
     }
+    void this.reloadAfterSend();
   }
   canExecutePlan(): boolean {
-    if (this.editingPlan || !this.planned()) return false;
-    return this.planned()!.asignaciones.some(
-      (p) => p.estado === 'APROBADO' && this.planSelected[p.solicitudId!],
+    if (this.editingPlan || !this.planned() || this.assignedToOther(this.planned()!.tecnico))
+      return false;
+    return this.selectedApproved().length > 0 && !this.retirementBlockReason();
+  }
+  planBlockReason(): string {
+    const plan = this.planned();
+    if (!plan || this.busy()) return '';
+    if (this.assignedToOther(plan.tecnico))
+      return `Solo el técnico asignado (${plan.tecnico}) puede ejecutar este trabajo.`;
+    if (!plan.asignaciones.some((p) => p.estado === 'APROBADO'))
+      return 'No hay posiciones aprobadas pendientes de ejecución.';
+    if (!this.selectedApproved().length)
+      return 'Selecciona al menos una posición aprobada para ejecutar.';
+    const retirement = this.retirementBlockReason();
+    if (retirement) return retirement;
+    return this.mileageReady() ? '' : this.mileageHint();
+  }
+  retirementChanges: Record<string, RetirementChange> = {};
+  retirementChange(p: MountAssignment) {
+    return (this.retirementChanges[p.solicitudId!] ??= emptyRetirementChange());
+  }
+  approvedRetirement(p: MountAssignment) {
+    return {
+      tipo: p.destinoRetirada ?? 'Inventario',
+      posicionId: p.posicionRetiradaId ?? null,
+      centroId: p.centroRetiradaId ?? null,
+    };
+  }
+  private retirementBlockReason(): string {
+    return (
+      this.selectedApproved()
+        .map((p) =>
+          retirementBlock(this.approvedRetirement(p), this.retirementChanges[p.solicitudId!]),
+        )
+        .find(Boolean) ?? ''
     );
   }
   canSubmitSet(): boolean {
-    const minimum = this.detail()?.kilometraje ?? 0;
+    return !this.busy() && !this.setBlockReason();
+  }
+  setBlockReason(): string {
+    if (!this.assignments.length) return 'Asigna al menos una llanta a una posición.';
+    if (
+      !this.assignments.every(
+        (a) =>
+          !!a.destinoRetirada &&
+          (a.destinoRetirada !== 'Posicion' || !!a.posicionRetiradaId) &&
+          (a.destinoRetirada !== 'Traslado' || !!a.centroRetiradaId),
+      )
+    )
+      return 'Selecciona el destino de cada llanta saliente y su posición o centro cuando corresponda.';
+    if (!this.reason.trim()) return 'Ingresa el motivo.';
+    return this.mileageReady() ? '' : this.mileageHint();
+  }
+  confirmBlockReason(): string {
+    if (this.isRepair() && !this.repairedPosition())
+      return 'Selecciona la posición de la llanta reparada.';
+    return !this.vehicleId || this.mileageReady() ? '' : this.mileageHint();
+  }
+  isRepair() {
+    return REPAIR_TYPES.includes(this.confirmTipo());
+  }
+  operationTitle() {
+    const plan = this.planned();
+    if (plan) return workTypeLabel(plan.tipo);
+    if (this.activityId && this.confirmMode()) return workTypeLabel(this.confirmTipo());
+    if (this.activityId && this.flow === 'rotation') return 'Rotación';
+    return 'Montaje / reemplazo de llantas';
+  }
+  private repairedPosition() {
+    return this.positions().find((p) => p.id === this.selectedPosition()?.id && p.llantaId);
+  }
+  private selectedApproved() {
     return (
-      this.assignments.length > 0 &&
-      !!this.reason &&
-      this.assignments.every((a) => !!a.destinoRetirada) &&
-      (this.mileage === null || this.mileage >= minimum)
+      this.planned()?.asignaciones.filter(
+        (p) => p.estado === 'APROBADO' && this.planSelected[p.solicitudId!],
+      ) ?? []
     );
+  }
+  mileageHint() {
+    return `Ingresa un kilometraje igual o superior a ${(this.detail()?.kilometraje ?? 0).toLocaleString('es-CO')} km.`;
+  }
+  private setPlan(plan: NonNullable<ReturnType<typeof this.planned>>) {
+    this.retirementChanges = {};
+    this.planSelected = Object.fromEntries(
+      (plan.asignaciones ?? [])
+        .filter((p) => p.estado === 'APROBADO' && p.solicitudId)
+        .map((p) => [p.solicitudId!, true]),
+    );
+    this.planned.set(plan);
+  }
+  private assignedToOther(tecnico?: string | null) {
+    const normalize = (value?: string) => (value ?? '').toLowerCase().replace(/\.local$/, '');
+    const me = normalize(this.auth.user?.()?.username);
+    return !!tecnico && !!me && normalize(tecnico) !== me;
+  }
+  private async loadPendingState() {
+    try {
+      const rows = await firstValueFrom(
+        this.http.get<{ id: string; pendienteAutorizacion?: boolean }[]>('/api/mis-actividades'),
+      );
+      this.activityPending.set(
+        !!rows.find((x) => x.id === this.activityId)?.pendienteAutorizacion,
+      );
+    } catch {
+      this.activityPending.set(false);
+    }
+  }
+  private vehicleName() {
+    const v = this.detail();
+    return v?.placa || v?.numeroInterno || 'seleccionado';
+  }
+  private notify(kind: 'info' | 'error' | 'success', text: string) {
+    this.messageKind.set(kind);
+    this.message.set(text);
+  }
+  private succeed(text: string) {
+    this.notify('success', text);
+    this.confirmation.set(text);
+  }
+  private errorText(e: any, fallback: string) {
+    return e?.status === 403 && this.activityId ? NOT_ASSIGNED : (e?.userMessage ?? fallback);
+  }
+  private send<T = unknown>(url: string, body: unknown) {
+    return firstValueFrom(this.http.post<T>(url, body).pipe(timeout(SEND_TIMEOUT_MS)));
+  }
+  private startSending() {
+    this.busy.set(true);
+    this.sending.set(true);
+    this.confirmation.set('');
+    this.message.set('');
+  }
+  private stopSending() {
+    this.busy.set(false);
+    this.sending.set(false);
+  }
+  private sendFailed(e: any, fallback: string) {
+    if (e?.name !== 'TimeoutError') return this.notify('error', this.errorText(e, fallback));
+    this.notify(
+      'error',
+      'No recibimos respuesta a tiempo y la operación pudo haber quedado registrada. ' +
+        'Actualiza y revisa «Trabajos y correcciones» antes de reintentar.',
+    );
+    void this.workList?.load();
+  }
+  private async reloadAfterSend() {
+    this.tiresVersion++;
+    void this.workList?.load();
+    await this.refresh();
+  }
+  /** Tras ejecutar desde «Trabajos y correcciones» se muestra el diagrama del vehículo del trabajo. */
+  async workExecuted(vehicleId?: string) {
+    this.tiresVersion++;
+    // Con una actividad abierta se conserva su vehículo.
+    if (!vehicleId || this.activityId) {
+      if (this.vehicleId) await this.refresh();
+      return;
+    }
+    if (vehicleId !== this.vehicleId) {
+      this.vehicleId = vehicleId;
+      this.assignments = [];
+      this.resetSelection();
+      this.detail.set(null);
+    }
+    await this.refresh();
+    if (this.detail()) this.stage = 'positions';
   }
   async editPlan() {
     this.planDraft = structuredClone(this.planned()?.asignaciones ?? []);
@@ -613,7 +821,8 @@ export class MovementsPage implements OnInit {
       this.planDraft.length !== old.length ||
       this.planDraft.some((f) => !old.some((x) => x.posicionId === f.posicionId))
     ) {
-      this.message.set(
+      this.notify(
+        'error',
         'Conserva las posiciones programadas; modifica las llantas o destinos necesarios.',
       );
       return;
@@ -622,69 +831,97 @@ export class MovementsPage implements OnInit {
       ...f,
       rowVersion: old.find((x) => x.posicionId === f.posicionId)?.rowVersion,
     }));
-    this.busy.set(true);
+    this.startSending();
     try {
-      await firstValueFrom(
-        this.http.post('/api/actividades/' + this.activityId + '/montaje/cambios', changes),
-      );
+      await this.send('/api/actividades/' + this.activityId + '/montaje/cambios', changes);
       this.editingPlan = false;
-      this.planned.set(
+      this.setPlan(
         await firstValueFrom(
           this.http.get<NonNullable<ReturnType<typeof this.planned>>>(
             '/api/actividades/' + this.activityId + '/montaje',
           ),
         ),
       );
-      this.planSelected = {};
-      this.message.set('Solo las posiciones modificadas requieren nueva revisión.');
+      this.succeed('Solo las posiciones modificadas requieren nueva revisión.');
     } catch (e: any) {
-      this.message.set(e?.userMessage ?? 'No se pudieron enviar los cambios.');
+      this.sendFailed(e, 'No se pudieron enviar los cambios.');
     } finally {
-      this.busy.set(false);
+      this.stopSending();
     }
   }
   async executePlanned() {
     if (this.busy() || !this.planned()) return;
     if (!this.mileageValid()) return;
-    this.busy.set(true);
+    const retirement = this.retirementBlockReason();
+    if (retirement) return this.notify('error', retirement);
+    const id = this.activityId;
+    const rows = this.selectedApproved();
+    const done = rows
+      .map(
+        (p) =>
+          `${p.codigo ?? p.llantaId} en ${this.positionLabel(p.posicionId)}` +
+          (p.llantaActualId
+            ? ` (retirada a ${retirementLabel(this.retirementChanges[p.solicitudId!]?.tipo || (p.destinoRetirada ?? 'Inventario'))})`
+            : ''),
+      )
+      .join(', ');
+    const remaining = this.planned()!.asignaciones.filter(
+      (p) => !rows.includes(p) && !['EJECUTADO', 'RECHAZADO'].includes(p.estado ?? ''),
+    ).length;
+    this.startSending();
     try {
-      await firstValueFrom(
-        this.http.post('/api/actividades/' + this.activityId + '/montaje', {
-          kilometraje: this.mileage,
-          posiciones: this.planned()!
-            .asignaciones.filter(
-              (p) => p.estado === 'APROBADO' && this.planSelected[p.solicitudId!],
-            )
-            .map((p) => ({ id: p.solicitudId, rowVersion: p.rowVersion })),
-        }),
-      );
+      await this.send('/api/actividades/' + id + '/montaje', {
+        kilometraje: this.mileage,
+        posiciones: rows.map((p) => ({
+          id: p.solicitudId,
+          rowVersion: p.rowVersion,
+          ...retirementPayload(this.approvedRetirement(p), this.retirementChanges[p.solicitudId!]),
+        })),
+      });
       this.planned.set(null);
-      this.message.set(
-        'Posiciones seleccionadas ejecutadas. Actualiza la programación para continuar con las restantes.',
+      this.planSelected = {};
+      this.succeed(
+        `Montaje ejecutado en el vehículo ${this.vehicleName()}: ${done}.` +
+          (remaining
+            ? ` Quedan ${remaining} posiciones por ejecutar; la actividad sigue abierta.`
+            : ''),
       );
     } catch (e: any) {
-      this.message.set(e?.userMessage ?? 'No se ejecutó el trabajo. Actualiza la programación.');
+      this.sendFailed(e, 'No se ejecutó el trabajo. Actualiza la programación.');
+      return;
     } finally {
-      this.busy.set(false);
+      this.stopSending();
+    }
+    if (!remaining) this.activityId = '';
+    await Promise.all([this.reloadAfterSend(), this.loadSchedules()]);
+    if (remaining && this.activityId === id) {
+      await this.openSchedule(id);
+      this.stage = 'positions';
     }
   }
   async confirmService() {
     if (this.busy()) return;
-    if (!this.mileageValid()) return;
-    this.busy.set(true);
+    if (this.vehicleId && !this.mileageValid()) return;
+    const position = this.repairedPosition();
+    if (this.isRepair() && !position) return this.notify('error', this.confirmBlockReason());
+    const url = '/api/actividades/' + this.activityId;
+    this.startSending();
     try {
-      await firstValueFrom(
-        this.http.post('/api/actividades/' + this.activityId + '/completar', {}),
-      );
-      this.messageKind.set('success');
-      this.message.set('Actividad confirmada como ejecutada.');
-      this.confirmMode.set(false);
-      this.activityId = '';
+      if (this.isRepair())
+        await this.send(url + '/ejecutar', {
+          posicionId: position!.id,
+          llantaId: position!.llantaId,
+          kilometraje: this.mileage,
+          observaciones: this.notes.trim() || null,
+        });
+      else await this.send(url + '/completar', {});
+      this.succeed('Actividad confirmada como ejecutada.');
+      // La pantalla se conserva en modo confirmación: nunca debe ofrecer otra operación.
+      await this.router.navigateByUrl('/mis-actividades');
     } catch (e: any) {
-      this.messageKind.set('error');
-      this.message.set(e?.userMessage ?? 'No fue posible confirmar la actividad.');
+      this.sendFailed(e, 'No fue posible confirmar la actividad.');
     } finally {
-      this.busy.set(false);
+      this.stopSending();
     }
   }
   async resolve(r: RequestRow, approve: boolean) {

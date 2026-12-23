@@ -4,6 +4,7 @@ import { Injectable, inject } from '@angular/core';
 export interface Activity {
   id:string; tipo:string; fecha:string; centro:string; vehiculoId:string|null;
   vehiculo:string; prioridad:string; estado:string; rutaInicio:string; fechaCumplimiento:string|null;
+  fechaFin?:string|null; pendienteAutorizacion?:boolean; alcance?:string[];
 }
 
 @Injectable({providedIn:'root'})

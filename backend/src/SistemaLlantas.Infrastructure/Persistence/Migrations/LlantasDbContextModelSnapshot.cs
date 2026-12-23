@@ -91,6 +91,11 @@ namespace SistemaLlantas.Infrastructure.Persistence.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("BActivo");
 
+                    b.Property<string>("AlcanceIntervencion")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("SAlcanceIntervencion");
+
                     b.Property<Guid>("CentroId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("GCentroId");

@@ -22,6 +22,7 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
         "SistemaLlantas_Test_" + Guid.NewGuid().ToString("N");
 
     private bool schemaPrepared;
+    private bool desdeModelo;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -103,6 +104,21 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
 
         if (!schemaPrepared)
         {
+            // Opt-in: algunas migraciones historicas estan atadas a GDLLSQLDLLO y no corren en una base temporal.
+            desdeModelo = Environment.GetEnvironmentVariable("TEST_SCHEMA_FROM_MODEL") == "1";
+            if (desdeModelo)
+            {
+                await db.Database.EnsureCreatedAsync();
+                // Valor por defecto que en una base real pone la migracion historica.
+                await AgregarDefaultsAsync(db);
+                // El sembrado de desarrollo llama a Migrate: marcar las migraciones como aplicadas.
+                var historial = db.GetService<IHistoryRepository>();
+                await db.Database.ExecuteSqlRawAsync(historial.GetCreateIfNotExistsScript());
+                foreach (var id in db.Database.GetMigrations())
+                    await db.Database.ExecuteSqlRawAsync(historial.GetInsertScript(new HistoryRow(id, "10.0.7")));
+            }
+            else
+            {
             // 1. Aplicar las migraciones históricas.
             var migrator = db.GetService<IMigrator>();
     
@@ -167,7 +183,9 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
     
             // Adaptar cualquier columna histórica restante.
             await AdaptarColumnasAsync(db);
-    
+            }
+
+            if (!await db.Centros.AnyAsync(x => x.Codigo == "8092"))
             // 6. Insertar los centros con la nomenclatura actual.
             await db.Database.ExecuteSqlRawAsync("""
                 INSERT INTO dbo.TBL_Centro
@@ -189,7 +207,7 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
                         SYSDATETIMEOFFSET(), N'sistema', 1
                     );
                 """);
-    
+
             // 7. Cargar el archivo SQL actualizado con prefijos.
             var seedPath = Path.Combine(
                 AppContext.BaseDirectory,
@@ -199,6 +217,8 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
             await db.Database.ExecuteSqlRawAsync(
                 await File.ReadAllTextAsync(seedPath)
             );
+            if (desdeModelo)
+                await db.Database.ExecuteSqlRawAsync("UPDATE dbo.TBL_Marca SET SAbreviatura=LEFT(SCodigo,2) WHERE SAbreviatura IS NULL;");
             schemaPrepared = true;
         }
 
@@ -207,6 +227,22 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
 
         await CompletarDatosDePruebaAsync(db);
     }
+
+    // El SQL de datos asume los valores por defecto que dejan las migraciones; solo aplican si la columna se omite.
+    private static Task<int> AgregarDefaultsAsync(LlantasDbContext db) => db.Database.ExecuteSqlRawAsync("""
+        DECLARE @sql nvarchar(max)=N'';
+        SELECT @sql+=N'ALTER TABLE '+QUOTENAME(s.name)+N'.'+QUOTENAME(t.name)+N' ADD DEFAULT '+
+            CASE WHEN c.name=N'SEstado' AND t.name=N'TBL_Vehiculo' THEN N'N''Activo'''
+                 WHEN ty.name IN (N'nvarchar',N'varchar') THEN N'N'''''
+                 ELSE N'0' END+N' FOR '+QUOTENAME(c.name)+N';'
+        FROM sys.columns c
+        JOIN sys.tables t ON t.object_id=c.object_id
+        JOIN sys.schemas s ON s.schema_id=t.schema_id
+        JOIN sys.types ty ON ty.user_type_id=c.user_type_id
+        WHERE c.is_nullable=0 AND c.default_object_id=0 AND c.is_identity=0
+          AND ty.name IN (N'nvarchar',N'varchar',N'int',N'bit',N'decimal',N'bigint');
+        EXEC sp_executesql @sql;
+        """);
 
     private static async Task CompletarDatosDePruebaAsync(LlantasDbContext db)
     {

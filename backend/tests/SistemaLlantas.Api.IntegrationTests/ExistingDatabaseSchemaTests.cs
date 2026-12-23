@@ -20,6 +20,8 @@ public sealed class ExistingDatabaseSchemaTests
         // No se derivan del modelo bajo prueba: nombres, tipos y nulabilidad siguen verificándose.
         void AddColumn(string table, string name, string type, int length, bool nullable)
             => columns.Add(("dbo", table, name), new[] { "dbo", table, "0", name, type, length.ToString(), "0", "0", nullable ? "1" : "0" });
+        // AddAlcanceIntervencion: alcance declarado, nullable.
+        AddColumn("TBL_ActividadProgramada", "SAlcanceIntervencion", "nvarchar", 400, true);
         // AddTireTurnEvidence: nullable evidence; existing inspections are never changed.
         AddColumn("TBL_Movimiento", "DFechaGiro", "datetimeoffset", 10, true);
         AddColumn("TBL_Movimiento", "NKilometrajeGiro", "decimal", 9, true);

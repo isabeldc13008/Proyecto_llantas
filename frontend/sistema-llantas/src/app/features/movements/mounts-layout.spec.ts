@@ -256,4 +256,25 @@ describe('Montajes: distribución y flujos conservados', () => {
     expect(f.nativeElement.querySelector('.pending-panel')).toBeNull();
     f.destroy();
   });
+  it('F54: tras ejecutar todo el montaje programado sigue visible el diagrama del vehículo', () => {
+    spyOn(MovementsPage.prototype, 'ngOnInit').and.resolveTo();
+    spyOn(MountWorkList.prototype, 'ngOnInit');
+    const fixture = TestBed.createComponent(MovementsPage);
+    const page = fixture.componentInstance;
+    page.flow = 'planned';
+    page.stage = 'confirm';
+    page.acceptDetail({
+      ...vehicle,
+      ejes: [
+        {
+          ...vehicle.ejes[0],
+          posiciones: [{ ...vehicle.ejes[0].posiciones[0], llantaCodigo: 'LL99' }],
+        },
+      ],
+    });
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('.positions-panel');
+    expect(panel.querySelector('app-vehicle-axle-diagram')).not.toBeNull();
+    expect(panel.querySelector('.positions-table').textContent).toContain('LL99');
+  });
 });
