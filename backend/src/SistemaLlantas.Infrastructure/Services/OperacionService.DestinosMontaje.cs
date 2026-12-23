@@ -7,7 +7,7 @@ public sealed partial class OperacionService
 {
  public async Task ValidarDestinosMontajeAsync(IReadOnlyList<SolicitudOperacion> rows,AlcanceCentros scope,CancellationToken ct)
  {
-  var targets=rows.Select(s=>s.PosicionDestinoId).ToHashSet();var retirementTargets=new HashSet<Guid>();
+  var ids=rows.Select(s=>s.Id).ToArray();var targets=rows.Select(s=>s.PosicionDestinoId).ToHashSet();var retirementTargets=new HashSet<Guid>();
   foreach(var s in rows){var d=RevisionPosicionMontaje.Destino(s);RevisionPosicionMontaje.ValidarDestino(d,s.LlantaDesplazadaId.HasValue);
    if(!s.LlantaDesplazadaId.HasValue)continue;
    if(await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==s.LlantaDesplazadaId&&!new[]{"CERRADA","RECHAZADA","RETORNADA_INVENTARIO"}.Contains(o.Estado),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
@@ -17,10 +17,34 @@ public sealed partial class OperacionService
     var vehicle=await db.PosicionesVehiculo.Where(p=>p.Id==s.PosicionDestinoId).Select(p=>p.EjeVehiculo.VehiculoId).SingleAsync(ct);
     var p=await db.PosicionesVehiculo.SingleOrDefaultAsync(p=>p.Id==d.PosicionId&&p.Activo&&p.EjeVehiculo.Activo&&p.EjeVehiculo.VehiculoId==vehicle,ct)??throw new ValidacionException("La retirada requiere otra posición activa del mismo vehículo.");
     if(p.LlantaActualId.HasValue||await db.AsignacionesLlantaPosicion.AnyAsync(a=>a.EsActiva&&a.PosicionVehiculoId==p.Id,ct))throw new ConflictoException("La posición de retirada debe estar libre.");
-    if(await db.SolicitudesOperacion.AnyAsync(x=>x.Activo&&x.Id!=s.Id&&(x.Estado==EstadoSolicitudOperacion.APROBADO||x.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION)&&(x.PosicionDestinoId==p.Id||x.PosicionDestinoDesplazadaId==p.Id),ct)||await db.ActividadesProgramadas.AnyAsync(x=>x.Activo&&x.PosicionVehiculoId==p.Id&&x.Estado!=EstadoActividad.Cumplida&&x.Estado!=EstadoActividad.Cancelada,ct))throw new ConflictoException("La posición de retirada está comprometida por otro movimiento.");
+    if(await db.SolicitudesOperacion.AnyAsync(x=>x.Activo&&!ids.Contains(x.Id)&&(x.Estado==EstadoSolicitudOperacion.APROBADO||x.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION)&&(x.PosicionDestinoId==p.Id||x.PosicionDestinoDesplazadaId==p.Id),ct)||await db.ActividadesProgramadas.AnyAsync(x=>x.Activo&&x.PosicionVehiculoId==p.Id&&x.Estado!=EstadoActividad.Cumplida&&x.Estado!=EstadoActividad.Cancelada,ct))throw new ConflictoException("La posición de retirada está comprometida por otro movimiento.");
    }
   }
  }
+ /// <summary>Aplica los destinos que el técnico cambia al ejecutar. No exige nueva autorización, pero sí motivo;
+ /// las reglas del destino las valida después la ejecución.</summary>
+ public async Task CambiarDestinosEjecucionAsync(IReadOnlyList<SolicitudOperacion> rows,IReadOnlyList<VersionPosicion> cambios,string usuario,CancellationToken ct)
+ {
+  foreach(var c in cambios)
+  {
+   var s=rows.Single(x=>x.Id==c.Id);var anterior=RevisionPosicionMontaje.Destino(s);
+   if(c.Destino is null||c.Destino==anterior)continue;
+   var motivo=c.MotivoDestino?.Trim();
+   if(string.IsNullOrEmpty(motivo)||motivo.Length>RevisionPosicionMontaje.MaximoMotivoDestino)throw new ValidacionException($"Indica el motivo del cambio de destino de la llanta retirada (máximo {RevisionPosicionMontaje.MaximoMotivoDestino} caracteres).");
+   var antes=RevisionPosicionMontaje.Foto(s);s.DestinoSolicitadoJson??=System.Text.Json.JsonSerializer.Serialize(anterior);
+   RevisionPosicionMontaje.AplicarDestino(s,c.Destino);
+   var detalle=$"{await DescribirDestino(c.Destino,ct)} · {RevisionPosicionMontaje.MarcaCambioEjecucion} (antes {await DescribirDestino(anterior,ct)}). Motivo: {motivo}";
+   RevisionPosicionMontaje.Registrar(s,RevisionPosicionMontaje.CambioDestinoEjecucion,usuario,motivo,antes,detalle);
+  }
+ }
+ private async Task<string> DescribirDestino(DestinoRetirada d,CancellationToken ct)=>d.Tipo switch
+ {
+  "Reparacion"=>"Reparación",
+  "Posicion"=>"Posición "+await db.PosicionesVehiculo.Where(p=>p.Id==d.PosicionId).Select(p=>p.Codigo).FirstOrDefaultAsync(ct),
+  "Traslado"=>"Traslado a "+await db.Centros.Where(c=>c.Id==d.CentroId).Select(c=>c.Nombre).FirstOrDefaultAsync(ct),
+  _=>d.Tipo
+ };
+ private static string? Recortar(string? texto,int maximo)=>texto is null||texto.Length<=maximo?texto:texto[..maximo];
  private async Task DestinarRetirada(SolicitudOperacion s,Movimiento movement,Llanta old,decimal km,string user,EstadoLlanta mounted,CancellationToken ct)
  {
   var d=RevisionPosicionMontaje.Destino(s);
@@ -35,11 +59,11 @@ public sealed partial class OperacionService
     var today=DateOnly.FromDateTime(DateTime.UtcNow);var param=await db.ParametrosReencauche.Where(x=>x.Activo&&(x.DimensionId==null||x.DimensionId==old.DimensionId)&&x.VigenteDesde<=today&&(x.VigenteHasta==null||x.VigenteHasta>=today)).OrderByDescending(x=>x.DimensionId.HasValue).FirstOrDefaultAsync(ct);
     eligible=param is not null&&old.NumeroReencauches<param.MaximoReencauches;criterion=param is null?"Sin parámetro vigente para la dimensión.":$"Máximo parametrizado: {param.MaximoReencauches}; realizados: {old.NumeroReencauches}.";
    }
-   db.OrdenesServicioLlanta.Add(new(){Tipo=d.Tipo=="Reparacion"?TipoServicioLlanta.Reparacion:TipoServicioLlanta.Reencauche,Estado=d.Tipo=="Reparacion"?"OPCIONADA":eligible?"PENDIENTE_APROBACION":"NO_ELEGIBLE",LlantaId=old.Id,CentroOrigenId=s.CentroId,Motivo=s.Motivo,Observaciones=s.Observaciones,Elegible=eligible,CriterioElegibilidad=criterion,Solicitante=s.Solicitante,UsuarioOpciona=user,OrigenTipo="MONTAJE",OrigenEntidadId=movement.Id,PosicionOrigenId=s.PosicionDestinoId,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user});
+   db.OrdenesServicioLlanta.Add(new(){Tipo=d.Tipo=="Reparacion"?TipoServicioLlanta.Reparacion:TipoServicioLlanta.Reencauche,Estado=d.Tipo=="Reparacion"?"OPCIONADA":eligible?"PENDIENTE_APROBACION":"NO_ELEGIBLE",LlantaId=old.Id,CentroOrigenId=s.CentroId,Motivo=s.Motivo,Observaciones=movement.Observaciones,Elegible=eligible,CriterioElegibilidad=criterion,Solicitante=s.Solicitante,UsuarioOpciona=user,OrigenTipo="MONTAJE",OrigenEntidadId=movement.Id,PosicionOrigenId=s.PosicionDestinoId,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user});
    old.UbicacionActual=$"Inventario / pendiente {d.Tipo}";
   }else if(d.Tipo=="Traslado"){
    // The specialized transfer approval and reception remain mandatory.
-   db.SolicitudesOperacion.Add(new(){Tipo="Traslado",TipoDestino="Traslado",Estado=EstadoSolicitudOperacion.PENDIENTE_APROBACION,CentroId=s.CentroId,CentroDestinoId=d.CentroId,LlantaId=old.Id,Motivo=s.Motivo,Observaciones=s.Observaciones,HistorialRevisionJson=System.Text.Json.JsonSerializer.Serialize(new{OrigenMontaje=s.Id,MovimientoId=movement.Id}),Solicitante=s.Solicitante,UsuarioCreacion=user});
+   db.SolicitudesOperacion.Add(new(){Tipo="Traslado",TipoDestino="Traslado",Estado=EstadoSolicitudOperacion.PENDIENTE_APROBACION,CentroId=s.CentroId,CentroDestinoId=d.CentroId,LlantaId=old.Id,Motivo=s.Motivo,Observaciones=movement.Observaciones,HistorialRevisionJson=System.Text.Json.JsonSerializer.Serialize(new{OrigenMontaje=s.Id,MovimientoId=movement.Id}),Solicitante=s.Solicitante,UsuarioCreacion=user});
    old.UbicacionActual="Inventario / traslado pendiente de autorización";
   }
  }

@@ -92,7 +92,7 @@ public sealed partial class AnaliticaService
             .Skip((pagina - 1) * 20).Take(20).Select(d => new IntervencionDesgaste(d.Id, d.MovimientoId, d.Movimiento.Numero,
                 d.Movimiento.Tipo, d.Movimiento.FechaGiro ?? d.Movimiento.FechaCreacion, d.Movimiento.Motivo, d.Movimiento.Usuario, d.Movimiento.KilometrajeGiro,
                 positions.Where(p => p.Id == d.PosicionOrigenId).Select(p => p.EjeVehiculo.Vehiculo.NumeroInterno + " · " + p.Codigo).FirstOrDefault(),
-                positions.Where(p => p.Id == d.PosicionDestinoId).Select(p => p.EjeVehiculo.Vehiculo.NumeroInterno + " · " + p.Codigo).FirstOrDefault() ?? d.DestinoDescripcion ?? d.TipoDestino.ToString())).ToListAsync(ct);
+                positions.Where(p => p.Id == d.PosicionDestinoId && !(d.DestinoDescripcion ?? "").Contains(SistemaLlantas.Application.Operaciones.RevisionPosicionMontaje.MarcaCambioEjecucion)).Select(p => p.EjeVehiculo.Vehiculo.NumeroInterno + " · " + p.Codigo).FirstOrDefault() ?? d.DestinoDescripcion ?? d.TipoDestino.ToString())).ToListAsync(ct);
         return new(rows, pagina, 20, count);
     }
 }

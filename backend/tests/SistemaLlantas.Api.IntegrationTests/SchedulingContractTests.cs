@@ -13,7 +13,7 @@ public sealed class SchedulingContractTests
 {
  [Fact] public void EscriturasExigenPermisoAdministrar()
  {
-  foreach(var name in new[]{"Crear","Masiva","Actualizar","Cancelar","Eliminar"})
+  foreach(var name in new[]{"Crear","Masiva","Actualizar","Cancelar","Eliminar","Reasignar"})
    Assert.Contains(typeof(ProgramacionController).GetMethod(name)!.GetCustomAttributes<AuthorizeAttribute>(),a=>a.Policy=="Programacion.Administrar");
  }
  [Fact] public void ModeloCompatibleConAddScheduledMountSets()

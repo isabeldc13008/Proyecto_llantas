@@ -3,7 +3,31 @@ using System.ComponentModel.DataAnnotations;
 namespace SistemaLlantas.Application.Operaciones;
 using SistemaLlantas.Application.Common;
 
-public sealed record ActividadDto(Guid Id,string Tipo,DateTimeOffset Fecha,string Centro,Guid? VehiculoId,string Vehiculo,string Prioridad,string Estado,string RutaInicio,DateTimeOffset? FechaCumplimiento,Guid? LlantaId=null,Guid? PosicionId=null);
+public sealed record ActividadDto(Guid Id,string Tipo,DateTimeOffset Fecha,string Centro,Guid? VehiculoId,string Vehiculo,string Prioridad,string Estado,string RutaInicio,DateTimeOffset? FechaCumplimiento,Guid? LlantaId=null,Guid? PosicionId=null,DateTimeOffset? FechaFin=null,bool PendienteAutorizacion=false,IReadOnlyList<string>? Alcance=null);
+public static class AlcanceActividad
+{
+    public static string[] Codigos(string? valor)=>valor?.Split(',',StringSplitOptions.RemoveEmptyEntries)??[];
+}
+public sealed class EjecutarActividadDto
+{
+    [Required] public Guid PosicionId { get; init; }
+    [Required] public Guid LlantaId { get; init; }
+    public decimal? Kilometraje { get; init; }
+    [StringLength(500)] public string? Observaciones { get; init; }
+}
+// Clasificación de tipos de actividad que no se cierran sin registrar el trabajo.
+public static class TiposActividad
+{
+    public static bool EsReparacion(string tipo)=>tipo.Trim() is var t&&(t.Equals("Reparación",StringComparison.OrdinalIgnoreCase)||t.Equals("Despinche",StringComparison.OrdinalIgnoreCase)||t.Equals("Reparación menor",StringComparison.OrdinalIgnoreCase));
+    public static bool EsRotacion(string tipo)=>tipo.Contains("rotaci",StringComparison.OrdinalIgnoreCase);
+    public static bool EsMontaje(string tipo)=>tipo.Trim() is var t&&(t.Equals("Montaje",StringComparison.OrdinalIgnoreCase)||t.Equals("Cambio de juego",StringComparison.OrdinalIgnoreCase)||t.Equals("Reemplazar llanta",StringComparison.OrdinalIgnoreCase));
+}
+// El mensaje de estas denegaciones es seguro para mostrar al usuario.
+public static class AccesoActividad
+{
+    public const string MensajePublico="MensajePublico";
+    public static UnauthorizedAccessException OtroTecnico(){var ex=new UnauthorizedAccessException("Solo el técnico asignado puede ejecutar esta actividad. Pide la reasignación a un supervisor.");ex.Data[MensajePublico]=true;return ex;}
+}
 public sealed record MovimientoDto(Guid Id,string Numero,string Tipo,string Motivo,DateTimeOffset Fecha,IReadOnlyList<MovimientoDetalleDto> Detalles);
 public sealed record MovimientoDetalleDto(Guid LlantaId,string Llanta,string? Origen,string Destino);
 public sealed class ConsultaMovimientos
@@ -40,9 +64,11 @@ public interface IOperacionService
     Task<IReadOnlyList<ActividadDto>> MisActividadesAsync(string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<ActividadDto> IniciarActividadAsync(Guid id,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<ActividadDto> CompletarActividadAsync(Guid id,string usuario,AlcanceCentros alcance,CancellationToken ct);
+    Task<ActividadDto> EjecutarReparacionAsync(Guid id,EjecutarActividadDto dto,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<MovimientoDto> MontarEnInspeccionAsync(EjecutarMovimientoDto dto, Guid inspeccionId, string usuario, AlcanceCentros alcance, CancellationToken ct);
     Task ValidarDestinosMontajeAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> rows,AlcanceCentros scope,CancellationToken ct);
     Task ValidarAsignacionesAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> asignaciones,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null);
+    Task CambiarDestinosEjecucionAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> rows,IReadOnlyList<VersionPosicion> cambios,string usuario,CancellationToken ct);
     Task EjecutarReemplazosAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> solicitudes,decimal kilometraje,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task ValidarMontajeAsync(Guid llantaId, Guid posicionId, decimal? kilometraje, AlcanceCentros alcance, CancellationToken ct);
     Task<MovimientoDto> MoverAsync(EjecutarMovimientoDto dto,string usuario,AlcanceCentros alcance,CancellationToken ct);
@@ -51,8 +77,8 @@ public interface IOperacionService
 
 public sealed class SolicitudNoEncontradaException() : Exception("La solicitud no existe o fue desactivada. Actualiza Autorizaciones.");
 
-public sealed record AsignacionMontajeDto(Guid PosicionId,Guid LlantaId,Guid? LlantaActualId,string? Codigo=null,string? Serial=null,string? MarcaReferencia=null,string? Dimension=null,string? DestinoRetirada=null,Guid? PosicionRetiradaId=null,Guid? CentroRetiradaId=null,Guid? SolicitudId=null,string? RowVersion=null,string? Estado=null);
-public sealed record TrabajoMontajeDto(Guid ActividadId,Guid? GrupoId,Guid VehiculoId,string Tipo,string Motivo,string? Observaciones,IReadOnlyList<AsignacionMontajeDto> Asignaciones,string? Tecnico=null,DateTimeOffset? FechaProgramada=null);
+public sealed record AsignacionMontajeDto(Guid PosicionId,Guid LlantaId,Guid? LlantaActualId,string? Codigo=null,string? Serial=null,string? MarcaReferencia=null,string? Dimension=null,string? DestinoRetirada=null,Guid? PosicionRetiradaId=null,Guid? CentroRetiradaId=null,Guid? SolicitudId=null,string? RowVersion=null,string? Estado=null,string? CambioDestino=null);
+public sealed record TrabajoMontajeDto(Guid ActividadId,Guid? GrupoId,Guid VehiculoId,string Tipo,string Motivo,string? Observaciones,IReadOnlyList<AsignacionMontajeDto> Asignaciones,string? Tecnico=null,DateTimeOffset? FechaProgramada=null,IReadOnlyList<string>? Alcance=null);
 public sealed record EjecutarTrabajoMontajeDto(decimal Kilometraje,IReadOnlyList<VersionPosicion>? Posiciones=null);
 public static class AsignacionesMontaje
 {

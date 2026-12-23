@@ -21,6 +21,8 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
     public Task<ActividadDto> Iniciar(Guid id,CancellationToken ct)=>service.IniciarActividadAsync(id,Usuario(),User.AlcanceCentros(),ct);
     [HttpPost("api/actividades/{id:guid}/completar"),Authorize(Policy="Actividades.ConsultarPropias")]
     public Task<ActividadDto> Completar(Guid id,CancellationToken ct)=>service.CompletarActividadAsync(id,Usuario(),User.AlcanceCentros(),ct);
+    [HttpPost("api/actividades/{id:guid}/ejecutar"),Authorize(Policy="Operaciones.Montar"),Authorize(Policy="Operaciones.Solicitar")]
+    public Task<ActividadDto> EjecutarActividad(Guid id,EjecutarActividadDto dto,CancellationToken ct)=>service.EjecutarReparacionAsync(id,dto,Usuario(),User.AlcanceCentros(),ct);
     [HttpPost("api/movimientos"),Authorize(Policy="Operaciones.Ejecutar")]
     public Task<MovimientoDto> Mover(EjecutarMovimientoDto dto,CancellationToken ct)
     {
@@ -95,7 +97,8 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
             if(dto.CentroDestinoId.HasValue&&(!a.Autoriza(dto.CentroDestinoId.Value)||dto.CentroDestinoId==tire.CentroId))throw new UnauthorizedAccessException("Centro destino no autorizado o inválido.");
 
             var scheduled=false;
-            if(dto.ActividadProgramadaId.HasValue)
+            if(dto.ActividadProgramadaId.HasValue&&dto.Tipo.Contains("rot",StringComparison.OrdinalIgnoreCase))await VincularRotacion(dto,a,ct);
+            else if(dto.ActividadProgramadaId.HasValue)
             {
                 if(!dto.Tipo.Equals("Montaje",StringComparison.OrdinalIgnoreCase))throw new ValidacionException("Esta operación manual requiere autorización; no admite ejecución programada en esta fase.");
                 if(await db.SolicitudesOperacion.AnyAsync(x=>x.ActividadProgramadaId==dto.ActividadProgramadaId&&x.Estado==EstadoSolicitudOperacion.EJECUTADO,ct))throw new ConflictoException("La programación ya fue ejecutada.");
@@ -135,6 +138,7 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
             if(dto.Aprobar&&(EsDisposicionFinal(item.Tipo)||EsDisposicionFinal(item.TipoDestino)||EsDisposicionFinal(item.DestinoDesplazada)))throw new ValidacionException("La disposición final debe gestionarse desde su módulo con evaluación técnica.");if(item.GrupoOperacionId.HasValue){await ResolverGrupo(item,dto,a,ct);var groupedResponse=await MapSolicitudAsync(item,ct);await tx.CommitAsync(ct);return groupedResponse;}
             if(RevisionPosicionMontaje.EsMontaje(item))throw new ValidacionException("Revisa la posición con su versión desde Autorizaciones; aprobar no ejecuta.");
             if(item.Solicitante==Usuario()&&!User.HasClaim("permiso","operaciones.aprobar_propia"))throw new UnauthorizedAccessException("No puede resolver su propia solicitud.");
+            if(dto.Aprobar)await ValidarActividadVigente(item,ct);
             item.Aprobador=Usuario();item.FechaDecision=DateTimeOffset.UtcNow;
             if(!dto.Aprobar)
             {
@@ -146,6 +150,7 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
                 item.Estado=EstadoSolicitudOperacion.APROBADO;
                 try{await Ejecutar(item,a,ct);}
                 catch(KeyNotFoundException ex){throw new ConflictoException($"La operación ya no puede ejecutarse: {ex.Message} Actualiza la llanta y la posición.");}
+                await CerrarRotacion(item,ct);
             }
             var response=await MapSolicitudAsync(item,ct);
             await tx.CommitAsync(ct);
@@ -216,6 +221,36 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
             PosicionDestino=db.PosicionesVehiculo.Where(p=>p.Id==x.PosicionDestinoId).Select(p=>p.Codigo).FirstOrDefault(),
             x.KilometrajeVehiculo,x.Motivo,x.Observaciones,x.ActividadProgramadaId,x.Aprobador,x.FechaDecision,x.MotivoRechazo}).ToListAsync(ct);
         return Ok(new{items,total,pagina=Math.Max(1,pagina),tamano=30});
+    }
+    // La rotación programada no se ejecuta al solicitar: queda pendiente en Autorizaciones.
+    private async Task VincularRotacion(CrearSolicitudOperacionDto dto,AlcanceCentros a,CancellationToken ct)
+    {
+        var activity=await db.ActividadesProgramadas.Include(x=>x.TecnicoUsuario).SingleOrDefaultAsync(x=>x.Id==dto.ActividadProgramadaId&&x.Activo&&(a.VerTodos||a.CentroIds.Contains(x.CentroId)),ct)??throw new ValidacionException("La programación no es válida para esta operación.");
+        if(activity.TecnicoId!=Usuario()&&activity.TecnicoId!=Usuario()+".local"&&activity.TecnicoUsuario?.Username!=Usuario())throw AccesoActividad.OtroTecnico();
+        if(!TiposActividad.EsRotacion(activity.TipoActividad)||activity.Estado is EstadoActividad.Cumplida or EstadoActividad.Cancelada)throw new ValidacionException("La programación no es una rotación abierta.");
+        var positions=await db.PosicionesVehiculo.Where(p=>p.Id==dto.PosicionOrigenId||p.Id==dto.PosicionDestinoId).Select(p=>p.EjeVehiculo.VehiculoId).ToListAsync(ct);
+        if(positions.Count!=2||positions.Any(v=>v!=activity.VehiculoId))throw new ValidacionException("Las posiciones no pertenecen al vehículo programado.");
+        if((activity.LlantaId.HasValue&&activity.LlantaId!=dto.LlantaId&&activity.LlantaId!=dto.LlantaDesplazadaId)||(activity.PosicionVehiculoId.HasValue&&activity.PosicionVehiculoId!=dto.PosicionOrigenId&&activity.PosicionVehiculoId!=dto.PosicionDestinoId))throw new ValidacionException("La rotación no corresponde a la llanta o posición programada.");
+        if(!await db.AsignacionesLlantaPosicion.AnyAsync(x=>x.EsActiva&&x.LlantaId==dto.LlantaId&&x.PosicionVehiculoId==dto.PosicionOrigenId,ct))throw new ConflictoException("La llanta ya no está en la posición origen. Actualiza el vehículo.");
+        var occupant=await db.AsignacionesLlantaPosicion.Where(x=>x.EsActiva&&x.PosicionVehiculoId==dto.PosicionDestinoId).Select(x=>(Guid?)x.LlantaId).FirstOrDefaultAsync(ct);
+        if(occupant!=dto.LlantaDesplazadaId)throw new ConflictoException("La llanta de la posición destino cambió. Actualiza el vehículo.");
+        var odometer=await db.Vehiculos.Where(v=>v.Id==activity.VehiculoId).Select(v=>v.Kilometraje).SingleAsync(ct);
+        SistemaLlantas.Infrastructure.Services.KilometrajeOperacion.Validar(dto.KilometrajeVehiculo,odometer);
+        if(await db.SolicitudesOperacion.AnyAsync(s=>s.Activo&&s.ActividadProgramadaId==activity.Id&&s.Tipo!="RESERVA"&&(s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION||s.Estado==EstadoSolicitudOperacion.APROBADO||s.Estado==EstadoSolicitudOperacion.EJECUTADO),ct))throw new ConflictoException("La actividad ya tiene una rotación solicitada.");
+        activity.Estado=EstadoActividad.EnEjecucion;activity.FechaInicioReal??=DateTimeOffset.UtcNow;activity.UsuarioModificacion=Usuario();
+    }
+    private async Task ValidarActividadVigente(SolicitudOperacion s,CancellationToken ct)
+    {
+        if(s.ActividadProgramadaId.HasValue&&await db.ActividadesProgramadas.IgnoreQueryFilters().AnyAsync(x=>x.Id==s.ActividadProgramadaId&&(!x.Activo||x.Estado==EstadoActividad.Cancelada),ct))
+            throw new ConflictoException("La programación vinculada fue cancelada; la solicitud no puede aprobarse.");
+    }
+    private async Task CerrarRotacion(SolicitudOperacion s,CancellationToken ct)
+    {
+        if(!s.ActividadProgramadaId.HasValue||!s.Tipo.Contains("rot",StringComparison.OrdinalIgnoreCase))return;
+        var activity=await db.ActividadesProgramadas.SingleOrDefaultAsync(x=>x.Id==s.ActividadProgramadaId,ct);
+        if(activity is null||!TiposActividad.EsRotacion(activity.TipoActividad))return;
+        activity.Estado=EstadoActividad.Cumplida;activity.FechaInicioReal??=DateTimeOffset.UtcNow;activity.FechaFinReal=DateTimeOffset.UtcNow;activity.UsuarioModificacion=Usuario();activity.FechaModificacion=DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
     }
     private bool PuedePlanificarMontaje()=>User.HasClaim("permiso","operaciones.aprobar")||User.HasClaim("permiso","operaciones.montar")||User.HasClaim("permiso","programacion.administrar");
     private string Usuario()=>User.Username();

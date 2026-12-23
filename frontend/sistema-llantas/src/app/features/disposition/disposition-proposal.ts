@@ -39,6 +39,8 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   rows = signal<EligibleTire[]>([]);
   selected = signal<EligibleTire[]>([]);
   providers = signal<Provider[]>([]);
+  providersLoading = signal(false);
+  providersError = signal('');
   busy = signal(false);
   loading = signal(false);
   error = signal('');
@@ -64,11 +66,16 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   }
 
   async loadProviders() {
+    this.providersLoading.set(true);
+    this.providersError.set('');
+
     try {
       const p = await firstValueFrom(this.api.providers());
       this.providers.set(p.filter((x) => !x.tipo || x.tipo === 'DisposicionFinal'));
-    } catch {
-      /* non-critical */
+    } catch (e) {
+      this.providersError.set(failure(e));
+    } finally {
+      this.providersLoading.set(false);
     }
   }
 

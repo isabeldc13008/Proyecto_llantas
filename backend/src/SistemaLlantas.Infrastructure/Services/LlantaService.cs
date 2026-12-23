@@ -14,13 +14,14 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
         var total = await q.CountAsync(ct);
         var items = await Ordenar(q,c).Skip((c.Pagina - 1) * c.Tamano).Take(c.Tamano).Select(Map()).ToListAsync(ct);
         items=await ConKilometrajeActivo(items,ct);
+        items=await ConCompromiso(items,ct);
         return new(items, c.Pagina, c.Tamano, total);
     }
     public async Task<LlantaMetricasDto> MetricasAsync(ConsultaPaginada c,AlcanceCentros alcance,CancellationToken ct)
     {
         var q=Filtrar(c,alcance);var total=await q.CountAsync(ct);
         var mounted=await q.CountAsync(x=>db.AsignacionesLlantaPosicion.Any(a=>a.LlantaId==x.Id&&a.Activo&&a.EsActiva),ct);
-        var available=await q.CountAsync(x=>x.EstadoLlanta.PermiteMontaje&&!db.AsignacionesLlantaPosicion.Any(a=>a.LlantaId==x.Id&&a.Activo&&a.EsActiva),ct);
+        var disponibles=LlantasDisponibles.Consulta(db).Select(d=>d.Id);var available=await q.CountAsync(x=>disponibles.Contains(x.Id),ct);
         var repair=await q.CountAsync(x=>x.EstadoLlanta.Codigo.Contains("REPAR"),ct);var retread=await q.CountAsync(x=>x.EstadoLlanta.Codigo.Contains("REENCAUCH"),ct);
         var attention=await q.CountAsync(x=>db.AlertasInspeccion.Any(a=>a.LlantaId==x.Id&&a.Activo&&(a.Estado==EstadoAlerta.ABIERTA||a.Estado==EstadoAlerta.EN_PROCESO))||db.OrdenesServicioLlanta.Any(o=>o.LlantaId==x.Id&&o.Activo&&o.Estado!="CERRADA"&&o.Estado!="DISPOSICION_FINAL"&&o.Estado!="RETORNADA_INVENTARIO"),ct);
         return new(total,mounted,available,repair,retread,attention);
@@ -32,7 +33,7 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
     public async Task<LlantaResumenDto?> ObtenerAsync(Guid id, AlcanceCentros alcance, CancellationToken ct)
     {
         var item=await db.Llantas.AsNoTracking().Where(x => x.Id == id && (alcance.VerTodos || alcance.CentroIds.Contains(x.CentroId))).Select(Map()).SingleOrDefaultAsync(ct);
-        return item is null?null:(await ConKilometrajeActivo([item],ct))[0];
+        return item is null?null:(await ConCompromiso(await ConKilometrajeActivo([item],ct),ct))[0];
     }
 
     public Task<LlantaResumenDto> CrearAsync(GuardarLlantaDto dto, string usuario, AlcanceCentros alcance, CancellationToken ct)
@@ -138,5 +139,28 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
             .Select(x=>new{x.LlantaId,Inicio=x.KilometrajeMontaje!.Value,Fin=x.PosicionVehiculo.EjeVehiculo.Vehiculo.Kilometraje!.Value}).ToListAsync(ct);
         var deltas=active.Where(x=>x.Fin>=x.Inicio).ToDictionary(x=>x.LlantaId,x=>x.Fin-x.Inicio);
         return items.Select(x=>deltas.TryGetValue(x.Id,out var delta)?x with{KilometrajeAcumulado=x.KilometrajeAcumulado+delta}:x).ToList();
+    }
+
+    private async Task<List<LlantaResumenDto>> ConCompromiso(List<LlantaResumenDto> items,CancellationToken ct)
+    {
+        if(items.Count==0)return items;
+        var ids=items.Select(x=>x.Id).ToArray();
+        var disponibles=LlantasDisponibles.Consulta(db).Select(d=>d.Id);
+        var blocked=await db.Llantas.AsNoTracking().IgnoreQueryFilters().Where(x=>ids.Contains(x.Id)&&x.EstadoLlanta.PermiteMontaje
+            &&!db.AsignacionesLlantaPosicion.Any(a=>a.LlantaId==x.Id&&a.EsActiva)&&!disponibles.Contains(x.Id))
+            .Select(x=>new{x.Id,
+                Motivo=db.SolicitudesOperacion.Any(s=>s.Activo&&s.LlantaId==x.Id&&s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION)?"Solicitud pendiente de autorización"
+                    :db.ActividadesProgramadas.Any(a=>a.Activo&&a.LlantaId==x.Id&&(a.TipoActividad=="Montaje"||a.TipoActividad=="Cambio de juego"||a.TipoActividad=="Reemplazar llanta")&&a.Estado!=EstadoActividad.Cancelada&&a.Estado!=EstadoActividad.Cumplida)
+                        ||db.SolicitudesOperacion.Any(s=>s.Activo&&s.LlantaId==x.Id&&s.Estado==EstadoSolicitudOperacion.APROBADO&&s.ActividadProgramadaId.HasValue)?"Montaje programado"
+                    :db.SolicitudesOperacion.Any(s=>s.Activo&&s.LlantaId==x.Id&&s.Estado==EstadoSolicitudOperacion.APROBADO)?"Montaje aprobado sin ejecutar"
+                    :db.SolicitudesOperacion.Any(s=>s.Activo&&s.LlantaId==x.Id&&s.Tipo=="RESERVA"&&s.Estado==EstadoSolicitudOperacion.EJECUTADO)?"Reservada"
+                    :db.OrdenesServicioLlanta.Any(o=>o.Activo&&o.LlantaId==x.Id&&o.Estado!="CERRADA"&&o.Estado!="RECHAZADA"&&o.Estado!="RETORNADA_INVENTARIO")?"Orden de servicio abierta"
+                    :db.PosicionesVehiculo.Any(p=>p.LlantaActualId==x.Id)?"Figura en una posición de vehículo sin montaje activo"
+                    :x.EstadoLlanta.Codigo=="EN_TRASLADO"?"En traslado entre centros"
+                    :x.EstadoLlanta.EsDisposicionFinal?"En disposición final"
+                    :!x.Activo?"Llanta inactiva"
+                    :!x.Centro.Activo?"Centro inactivo":"Estado de llanta inactivo"})
+            .ToDictionaryAsync(x=>x.Id,x=>x.Motivo,ct);
+        return items.Select(x=>blocked.TryGetValue(x.Id,out var motivo)?x with{Compromiso=motivo}:x).ToList();
     }
 }

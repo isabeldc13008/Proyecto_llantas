@@ -9,25 +9,74 @@ namespace SistemaLlantas.Infrastructure.Services;
 public sealed partial class OperacionService(LlantasDbContext db) : IOperacionService
 {
     public async Task<IReadOnlyList<ActividadDto>> MisActividadesAsync(string usuario, AlcanceCentros alcance, CancellationToken ct) =>
-        await db.ActividadesProgramadas.AsNoTracking().Where(x=>x.Activo&&(x.TecnicoId==usuario||x.TecnicoId==usuario+".local"||x.TecnicoUsuario!.Username==usuario) && x.Estado!=EstadoActividad.Cancelada && (alcance.VerTodos||alcance.CentroIds.Contains(x.CentroId)))
+        await Proyectar(db.ActividadesProgramadas.AsNoTracking().Where(x=>x.Activo&&(x.TecnicoId==usuario||x.TecnicoId==usuario+".local"||x.TecnicoUsuario!.Username==usuario) && x.Estado!=EstadoActividad.Cancelada && (alcance.VerTodos||alcance.CentroIds.Contains(x.CentroId)))
         .Where(x=>x.TipoActividad!="Cambio de juego"||!x.GrupoProgramacionId.HasValue||x.Id==db.ActividadesProgramadas.Where(a=>a.Activo&&a.GrupoProgramacionId==x.GrupoProgramacionId).OrderBy(a=>a.Id).Select(a=>a.Id).FirstOrDefault())
-        .OrderBy(x=>x.FechaProgramada).Select(x=>new ActividadDto(x.Id,x.TipoActividad,x.FechaProgramada,x.Centro.Nombre,x.VehiculoId,
-            x.Vehiculo==null?"Sin vehículo":$"Interno {x.Vehiculo.NumeroInterno} - {x.Vehiculo.Placa}",x.Prioridad,x.Estado.ToString(),
-            x.TipoActividad=="Inspección"?$"/inspecciones?actividadId={x.Id}&vehiculoId={x.VehiculoId}":$"/montajes?actividadId={x.Id}&vehiculoId={x.VehiculoId}&tipo={Uri.EscapeDataString(x.TipoActividad)}{(x.LlantaId.HasValue?"&llantaId="+x.LlantaId.Value:"")+( x.PosicionVehiculoId.HasValue?"&posicionId="+x.PosicionVehiculoId.Value:"")}",x.FechaFinReal,x.LlantaId,x.PosicionVehiculoId)).ToListAsync(ct);
+        .OrderBy(x=>x.FechaFinProgramada??x.FechaProgramada)).ToListAsync(ct);
+
+    private IQueryable<ActividadDto> Proyectar(IQueryable<ActividadProgramada> q)
+    {
+        var ahora=DateTimeOffset.UtcNow;
+        return q.Select(x=>new ActividadDto(x.Id,x.TipoActividad,x.FechaProgramada,x.Centro.Nombre,x.VehiculoId,
+            x.Vehiculo==null?"Sin vehículo":$"Interno {x.Vehiculo.NumeroInterno} - {x.Vehiculo.Placa}",x.Prioridad,x.Estado==EstadoActividad.Pendiente&&(x.FechaFinProgramada??x.FechaProgramada)<ahora?"Vencida":x.Estado.ToString(),
+            x.TipoActividad=="Inspección"?$"/inspecciones?actividadId={x.Id}&vehiculoId={x.VehiculoId}":$"/montajes?actividadId={x.Id}&vehiculoId={x.VehiculoId}&tipo={Uri.EscapeDataString(x.TipoActividad)}{(x.LlantaId.HasValue?"&llantaId="+x.LlantaId.Value:"")+( x.PosicionVehiculoId.HasValue?"&posicionId="+x.PosicionVehiculoId.Value:"")}",x.FechaFinReal,x.LlantaId,x.PosicionVehiculoId,x.FechaFinProgramada,
+            db.SolicitudesOperacion.Any(s=>s.Activo&&s.ActividadProgramadaId==x.Id&&s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION),AlcanceActividad.Codigos(x.AlcanceIntervencion)));
+    }
+
+    private Task<ActividadDto> ObtenerActividadAsync(Guid id,CancellationToken ct)=>Proyectar(db.ActividadesProgramadas.AsNoTracking().Where(x=>x.Id==id)).SingleAsync(ct);
+
+    private async Task<ActividadProgramada> ActividadPropiaAsync(Guid id,string usuario,AlcanceCentros alcance,CancellationToken ct)
+    {
+        var x=await db.ActividadesProgramadas.Include(a=>a.TecnicoUsuario).SingleOrDefaultAsync(a=>a.Id==id&&a.Activo&&(alcance.VerTodos||alcance.CentroIds.Contains(a.CentroId)),ct)??throw new KeyNotFoundException("Actividad no encontrada.");
+        if(x.TecnicoId!=usuario&&x.TecnicoId!=usuario+".local"&&x.TecnicoUsuario?.Username!=usuario) throw AccesoActividad.OtroTecnico();
+        return x;
+    }
 
     public async Task<ActividadDto> IniciarActividadAsync(Guid id,string usuario,AlcanceCentros alcance,CancellationToken ct)
     {
-        var x=await db.ActividadesProgramadas.Include(a=>a.Centro).Include(a=>a.Vehiculo).Include(a=>a.TecnicoUsuario).SingleOrDefaultAsync(a=>a.Id==id&&a.Activo&&(alcance.VerTodos||alcance.CentroIds.Contains(a.CentroId)),ct)??throw new KeyNotFoundException("Actividad no encontrada.");
-        if(x.TecnicoId!=usuario&&x.TecnicoId!=usuario+".local"&&x.TecnicoUsuario?.Username!=usuario) throw new UnauthorizedAccessException("La actividad está asignada a otro técnico.");
+        var x=await ActividadPropiaAsync(id,usuario,alcance,ct);
         if(x.LlantaId.HasValue)await ReglaLlantaTerminal.ValidarAsync(db,[x.LlantaId.Value],ct);
         if(x.Estado is EstadoActividad.Cumplida or EstadoActividad.Cancelada) throw new ConflictoException("La actividad no se puede iniciar.");
         x.Estado=EstadoActividad.EnEjecucion; x.FechaInicioReal??=DateTimeOffset.UtcNow; x.UsuarioModificacion=usuario; await db.SaveChangesAsync(ct);
-        return new(x.Id,x.TipoActividad,x.FechaProgramada,x.Centro.Nombre,x.VehiculoId,x.Vehiculo==null?"Sin vehículo":$"Interno {x.Vehiculo.NumeroInterno} - {x.Vehiculo.Placa}",x.Prioridad,x.Estado.ToString(),x.TipoActividad=="Inspección"?$"/inspecciones?actividadId={x.Id}&vehiculoId={x.VehiculoId}":$"/montajes?actividadId={x.Id}&vehiculoId={x.VehiculoId}&tipo={Uri.EscapeDataString(x.TipoActividad)}{(x.LlantaId.HasValue?"&llantaId="+x.LlantaId.Value:"")+( x.PosicionVehiculoId.HasValue?"&posicionId="+x.PosicionVehiculoId.Value:"")}",x.FechaFinReal,x.LlantaId,x.PosicionVehiculoId);
+        return await ObtenerActividadAsync(id,ct);
     }
 
     public async Task<ActividadDto> CompletarActividadAsync(Guid id,string usuario,AlcanceCentros alcance,CancellationToken ct)
     {
-        var x=await db.ActividadesProgramadas.Include(a=>a.Centro).Include(a=>a.Vehiculo).Include(a=>a.TecnicoUsuario).SingleOrDefaultAsync(a=>a.Id==id&&a.Activo&&(alcance.VerTodos||alcance.CentroIds.Contains(a.CentroId)),ct)??throw new KeyNotFoundException("Actividad no encontrada.");if(x.TecnicoId!=usuario&&x.TecnicoId!=usuario+".local"&&x.TecnicoUsuario?.Username!=usuario)throw new UnauthorizedAccessException("La actividad está asignada a otro técnico.");if(x.Estado!=EstadoActividad.EnEjecucion)throw new ConflictoException("Sólo una actividad en ejecución puede completarse.");if((x.TipoActividad=="Montaje"||x.TipoActividad=="Cambio de juego"||x.TipoActividad=="Reemplazar llanta")&&!await db.SolicitudesOperacion.AnyAsync(s=>s.ActividadProgramadaId==x.Id&&s.Estado==EstadoSolicitudOperacion.EJECUTADO,ct))throw new ConflictoException("Ejecuta primero el montaje asignado.");x.Estado=EstadoActividad.Cumplida;x.FechaFinReal=DateTimeOffset.UtcNow;x.UsuarioModificacion=usuario;x.FechaModificacion=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);return new(x.Id,x.TipoActividad,x.FechaProgramada,x.Centro.Nombre,x.VehiculoId,x.Vehiculo==null?"Sin vehículo":$"Interno {x.Vehiculo.NumeroInterno} - {x.Vehiculo.Placa}",x.Prioridad,x.Estado.ToString(),x.TipoActividad=="Inspección"?$"/inspecciones?actividadId={x.Id}&vehiculoId={x.VehiculoId}":$"/montajes?actividadId={x.Id}&vehiculoId={x.VehiculoId}&tipo={Uri.EscapeDataString(x.TipoActividad)}{(x.LlantaId.HasValue?"&llantaId="+x.LlantaId.Value:"")+( x.PosicionVehiculoId.HasValue?"&posicionId="+x.PosicionVehiculoId.Value:"")}",x.FechaFinReal,x.LlantaId,x.PosicionVehiculoId);
+        var x=await ActividadPropiaAsync(id,usuario,alcance,ct);
+        if(x.Estado!=EstadoActividad.EnEjecucion)throw new ConflictoException("Sólo una actividad en ejecución puede completarse.");
+        if(TiposActividad.EsMontaje(x.TipoActividad))throw new ConflictoException("Ejecuta primero el montaje asignado; la actividad se cierra al ejecutar todas las posiciones.");
+        // Sin vehículo (registros heredados) no hay posición que registrar: se permite el cierre simple.
+        if(x.VehiculoId.HasValue&&TiposActividad.EsRotacion(x.TipoActividad))throw new ConflictoException("La rotación se cierra cuando se aprueba su solicitud en Autorizaciones.");
+        if(x.VehiculoId.HasValue&&TiposActividad.EsReparacion(x.TipoActividad))throw new ConflictoException("Registra la reparación con posición y kilometraje para cerrar la actividad.");
+        x.Estado=EstadoActividad.Cumplida;x.FechaFinReal=DateTimeOffset.UtcNow;x.UsuarioModificacion=usuario;x.FechaModificacion=DateTimeOffset.UtcNow;await db.SaveChangesAsync(ct);return await ObtenerActividadAsync(id,ct);
+    }
+
+    public async Task<ActividadDto> EjecutarReparacionAsync(Guid id,EjecutarActividadDto dto,string usuario,AlcanceCentros alcance,CancellationToken ct)
+    {
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>{
+            db.ChangeTracker.Clear();
+            await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+            var x=await ActividadPropiaAsync(id,usuario,alcance,ct);
+            if(!TiposActividad.EsReparacion(x.TipoActividad))throw new ValidacionException("Esta actividad no es una reparación.");
+            if(x.Estado is EstadoActividad.Cumplida or EstadoActividad.Cancelada)throw new ConflictoException("La actividad ya está cancelada o cumplida.");
+            if((x.PosicionVehiculoId.HasValue&&x.PosicionVehiculoId!=dto.PosicionId)||(x.LlantaId.HasValue&&x.LlantaId!=dto.LlantaId))throw new ConflictoException("La posición o la llanta no corresponde a la programada.");
+            var position=await db.PosicionesVehiculo.Include(p=>p.EjeVehiculo).ThenInclude(e=>e.Vehiculo).SingleOrDefaultAsync(p=>p.Id==dto.PosicionId&&p.Activo&&p.EjeVehiculo.VehiculoId==x.VehiculoId,ct)??throw new ValidacionException("Selecciona una posición del vehículo programado.");
+            await ReglaLlantaTerminal.ValidarAsync(db,[dto.LlantaId],ct);
+            var assignment=await AsignacionActiva(db.AsignacionesLlantaPosicion.Where(a=>a.PosicionVehiculoId==position.Id&&a.EsActiva),$"posición {position.Codigo}",ct);
+            if(assignment is null||assignment.LlantaId!=dto.LlantaId)throw new ConflictoException("La llanta ya no está montada en esa posición. Actualiza el vehículo.");
+            var vehicle=position.EjeVehiculo.Vehiculo;
+            var km=KilometrajeOperacion.Validar(dto.Kilometraje,vehicle.Kilometraje,[new(assignment.Llanta.Codigo,position.Codigo,assignment.KilometrajeMontaje)]);
+            var motivo=$"{x.TipoActividad} programada";var observaciones=string.IsNullOrWhiteSpace(dto.Observaciones)?null:dto.Observaciones.Trim();
+            var type=x.TipoActividad.Equals("Despinche",StringComparison.OrdinalIgnoreCase)?"DESPINCHE":x.TipoActividad.Equals("Reparación menor",StringComparison.OrdinalIgnoreCase)?"REPARACION_MENOR":"REPARACION";
+            var movement=new Movimiento{Numero=$"MOV-{Guid.NewGuid():N}"[..28],Tipo=type,Motivo=motivo,Observaciones=observaciones,CentroId=assignment.Llanta.CentroId,Usuario=usuario,UsuarioCreacion=usuario};
+            movement.Detalles.Add(new(){LlantaId=dto.LlantaId,PosicionOrigenId=position.Id,PosicionDestinoId=position.Id,TipoDestino=TipoDestinoLlanta.Posicion,UsuarioCreacion=usuario});
+            db.Movimientos.Add(movement);
+            db.SolicitudesOperacion.Add(new(){Tipo=x.TipoActividad,Estado=EstadoSolicitudOperacion.EJECUTADO,CentroId=assignment.Llanta.CentroId,LlantaId=dto.LlantaId,PosicionOrigenId=position.Id,PosicionDestinoId=position.Id,TipoDestino="Posicion",Motivo=motivo,Observaciones=observaciones,KilometrajeVehiculo=km,ActividadProgramadaId=x.Id,MovimientoEjecutadoId=movement.Id,Solicitante=usuario,Ejecutor=usuario,FechaEjecucion=DateTimeOffset.UtcNow,UsuarioCreacion=usuario});
+            ActualizarOdometro(vehicle,km);
+            x.Estado=EstadoActividad.Cumplida;x.FechaInicioReal??=DateTimeOffset.UtcNow;x.FechaFinReal=DateTimeOffset.UtcNow;x.UsuarioModificacion=usuario;x.FechaModificacion=DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+        });
+        return await ObtenerActividadAsync(id,ct);
     }
 
     public Task<MovimientoDto> MoverAsync(EjecutarMovimientoDto dto,string usuario,AlcanceCentros alcance,CancellationToken ct)

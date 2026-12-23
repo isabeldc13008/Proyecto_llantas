@@ -13,6 +13,7 @@ public sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiExce
             var (status, code, message, errors) = ex switch
             {
                 ValidacionException v => (400, "VALIDATION_ERROR", v.Message, v.Errores),
+                UnauthorizedAccessException u when u.Data.Contains(SistemaLlantas.Application.Operaciones.AccesoActividad.MensajePublico) => (403, "FORBIDDEN", u.Message, null),
                 UnauthorizedAccessException => (403, "FORBIDDEN", "No tiene acceso al recurso solicitado.", null),
                 SistemaLlantas.Application.Operaciones.SolicitudNoEncontradaException => (404, "SOLICITUD_NO_ENCONTRADA", ex.Message, null),
                 KeyNotFoundException => (404, "NOT_FOUND", "El recurso solicitado no existe.", null),

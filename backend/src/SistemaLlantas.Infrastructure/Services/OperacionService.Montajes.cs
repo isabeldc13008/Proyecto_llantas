@@ -49,8 +49,11 @@ public sealed partial class OperacionService
   var activities=await db.ActividadesProgramadas.Where(a=>activityIds.Contains(a.Id)).ToDictionaryAsync(a=>a.Id,ct);
   foreach(var s in solicitudes.Where(s=>s.ActividadProgramadaId.HasValue))
   {
-   if(!activities.TryGetValue(s.ActividadProgramadaId!.Value,out var a)||!a.Activo||a.GrupoProgramacionId!=group||a.VehiculoId!=vehicle.Id||a.CentroId!=vehicle.CentroId||(a.LlantaId.HasValue&&a.LlantaId!=s.LlantaId)||(a.PosicionVehiculoId.HasValue&&a.PosicionVehiculoId!=s.PosicionDestinoId)||a.Estado is EstadoActividad.Cancelada or EstadoActividad.Cumplida)throw new ConflictoException("La asignación o el grupo de la programación cambió. Actualiza el trabajo.");
+   if(!activities.TryGetValue(s.ActividadProgramadaId!.Value,out var a)||!a.Activo||a.GrupoProgramacionId!=group||a.VehiculoId!=vehicle.Id||a.CentroId!=vehicle.CentroId||(a.PosicionVehiculoId.HasValue&&a.PosicionVehiculoId!=s.PosicionDestinoId)||a.Estado is EstadoActividad.Cancelada or EstadoActividad.Cumplida)throw new ConflictoException("La asignación o el grupo de la programación cambió. Actualiza el trabajo.");
   }
+  // La actividad solo se cierra cuando no queda ninguna posición sin ejecutar ni rechazar.
+  var selectedIds=solicitudes.Select(s=>s.Id).ToArray();
+  var pendientes=(await db.SolicitudesOperacion.AsNoTracking().Where(s=>s.Activo&&!selectedIds.Contains(s.Id)&&s.ActividadProgramadaId.HasValue&&activityIds.Contains(s.ActividadProgramadaId.Value)&&(s.Estado==EstadoSolicitudOperacion.APROBADO||s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION||s.Estado==EstadoSolicitudOperacion.DEVUELTO)).Select(s=>s.ActividadProgramadaId!.Value).ToListAsync(ct)).ToHashSet();
   // Resolve both destination states before closing any assignment.
   var mounted=await ObtenerEstadoAsync("MONTADA",ct);
   var available=active.Count>0?await ObtenerEstadoAsync("DISPONIBLE",ct):null;
@@ -65,15 +68,18 @@ public sealed partial class OperacionService
   {
    var p=positions[s.PosicionDestinoId!.Value];var tire=tires[s.LlantaId];
    var movement=new Movimiento{Numero=$"MOV-{Guid.NewGuid():N}"[..28],Tipo=s.Tipo=="Cambio de juego"?"CAMBIO_JUEGO":s.Tipo=="Reemplazar llanta"?"REEMPLAZO":"MONTAJE",CentroId=vehicle.CentroId,Usuario=usuario,UsuarioCreacion=usuario,Motivo=s.Motivo,Observaciones=s.Observaciones};
+   var cambio=RevisionPosicionMontaje.CambioDestino(s);
+   if(cambio is not null)movement.Observaciones=Recortar($"Destino de la retirada: {cambio}"+(string.IsNullOrWhiteSpace(s.Observaciones)?"":"\n"+s.Observaciones),1000);
    if(s.LlantaDesplazadaId.HasValue)movement.Detalles.Add(new(){LlantaId=s.LlantaDesplazadaId.Value,PosicionOrigenId=p.Id,TipoDestino=TipoDestinoLlanta.Inventario,DestinoDescripcion="Inventario",UsuarioCreacion=usuario});
    tire.EstadoLlanta=mounted;tire.EstadoLlantaId=mounted.Id;tire.UbicacionActual=$"{vehicle.Placa} / {p.Codigo}";
    movement.Detalles.Add(new(){LlantaId=tire.Id,PosicionDestinoId=p.Id,TipoDestino=TipoDestinoLlanta.Posicion,UsuarioCreacion=usuario});db.Movimientos.Add(movement);
    p.LlantaActualId=tire.Id;db.AsignacionesLlantaPosicion.Add(new(){LlantaId=tire.Id,PosicionVehiculoId=p.Id,MovimientoOrigenId=movement.Id,KilometrajeMontaje=kilometraje,UsuarioCreacion=usuario});
    if(s.LlantaDesplazadaId.HasValue)await DestinarRetirada(s,movement,active.Single(a=>a.LlantaId==s.LlantaDesplazadaId).Llanta,kilometraje,usuario,mounted,ct);
+   if(cambio is not null)movement.Detalles.Single(x=>x.LlantaId==s.LlantaDesplazadaId).DestinoDescripcion=Recortar(cambio,300);
    var before=RevisionPosicionMontaje.Foto(s);s.Ejecutor=usuario;s.FechaEjecucion=DateTimeOffset.UtcNow;
    s.KilometrajeVehiculo=kilometraje;s.MovimientoEjecutadoId=movement.Id;s.Estado=EstadoSolicitudOperacion.EJECUTADO;s.UsuarioModificacion=usuario;
    RevisionPosicionMontaje.Registrar(s,"EJECUTAR",usuario,null,before);
-   if(s.ActividadProgramadaId.HasValue){var activity=activities[s.ActividadProgramadaId.Value];activity.Estado=EstadoActividad.Cumplida;activity.FechaInicioReal??=DateTimeOffset.UtcNow;activity.FechaFinReal=DateTimeOffset.UtcNow;activity.UsuarioModificacion=usuario;}
+   if(s.ActividadProgramadaId.HasValue){var activity=activities[s.ActividadProgramadaId.Value];var open=pendientes.Contains(activity.Id);activity.Estado=open?EstadoActividad.EnEjecucion:EstadoActividad.Cumplida;activity.FechaInicioReal??=DateTimeOffset.UtcNow;activity.FechaFinReal=open?null:DateTimeOffset.UtcNow;activity.UsuarioModificacion=usuario;}
   }
   ActualizarOdometro(vehicle,kilometraje);await db.SaveChangesAsync(ct);
  }
