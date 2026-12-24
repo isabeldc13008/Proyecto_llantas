@@ -26,6 +26,12 @@
       }
       @if(busy){
         <p role="status" class="login-status">Verificando tu acceso…</p>
+      } @else if(localAccess()){
+        <form class="local-access" (submit)="loginLocal($event, user.value, pass.value)">
+          <label>Usuario<input #user name="username" autocomplete="username"></label>
+          <label>Contraseña<input #pass type="password" name="password" autocomplete="current-password"></label>
+          <button type="submit" class="primary login-button">Entrar (solo desarrollo local)</button>
+        </form>
       } @else {
         <button type="button" class="primary login-button" [disabled]="auth.entra.busy()" (click)="auth.entra.signIn()">
           <svg class="ms-logo" viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>

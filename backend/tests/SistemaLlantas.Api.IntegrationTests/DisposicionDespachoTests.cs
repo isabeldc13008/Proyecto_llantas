@@ -23,7 +23,7 @@ public sealed class DisposicionDespachoTests
         {
             await db.Database.EnsureCreatedAsync();
             var a=new Centro{Codigo="A",Nombre="Bello"};var b=new Centro{Codigo="B",Nombre="Itagüí"};var r=new Centro{Codigo="R",Nombre="Medellín",Relevancia="R1"};
-            var brand=new Marca{Codigo="M",Nombre="Marca"};var reference=new Referencia{Codigo="REF",Nombre="Referencia",Marca=brand};
+            var brand=new Marca{Codigo="M",Nombre="Marca",Abreviatura="MA"};var reference=new Referencia{Codigo="REF",Nombre="Referencia",Marca=brand};
             var dimension=new Dimension{Codigo="D",Nombre="Dimensión"};var type=new TipoLlanta{Codigo="T",Nombre="Tipo"};
             var state=new EstadoLlanta{Codigo="INV",Nombre="Inventario"};var final=new EstadoLlanta{Codigo="DISPOSICION_FINAL",Nombre="Disposición final",EsDisposicionFinal=true};
             var provider=new ProveedorServicio{Codigo="SV",Nombre="Receptor",Tipo="DisposicionFinal"};

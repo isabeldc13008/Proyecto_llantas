@@ -8,6 +8,7 @@ builder.Services.AddControllers();
 builder.Services.AddDataProtection();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(new LoginThrottle());
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.AddApplicationAuthentication();
 builder.Services.AddAuthorization(o =>
@@ -48,7 +49,32 @@ builder.Services.AddCors(o => o.AddPolicy("Angular", p => p.WithOrigins(builder.
 
 var app = builder.Build();
 if(app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:SeedDevelopmentUsers")) await DevelopmentSecuritySeeder.SeedAsync(app.Services);
+app.Use((context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers.XContentTypeOptions = "nosniff";
+        // SAMEORIGIN y no DENY: MSAL renueva el token en un iframe del mismo origen.
+        headers.XFrameOptions = "SAMEORIGIN";
+        headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        if (!app.Environment.IsDevelopment())
+            headers[CabeceraCsp.Nombre(app.Configuration)] = CabeceraCsp.Politica;
+        return Task.CompletedTask;
+    });
+    return next(context);
+});
+// Trazabilidad de rechazos de autenticación y autorización. Sin query string, cuerpo ni tokens.
+app.Use(async (context, next) =>
+{
+    await next(context);
+    if (context.Response.StatusCode is 401 or 403)
+        app.Logger.LogWarning("Acceso rechazado {Status} {Metodo} {Ruta} Usuario {Usuario} Origen {Origen} TraceId {TraceId}",
+            context.Response.StatusCode, context.Request.Method, context.Request.Path.Value?.ReplaceLineEndings(" "),
+            context.User.FindFirst("username")?.Value ?? "anónimo", context.Connection.RemoteIpAddress, context.TraceIdentifier);
+});
 app.UseMiddleware<ApiExceptionMiddleware>();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

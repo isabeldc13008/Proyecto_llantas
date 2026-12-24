@@ -183,7 +183,8 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
     {
         if(!PuedePlanificarMontaje())return Forbid();
         var a=User.AlcanceCentros();
-        var centro=await db.Vehiculos.Where(x=>x.Id==vehiculoId&&x.Activo&&(a.VerTodos||a.CentroIds.Contains(x.CentroId))).Select(x=>(Guid?)x.CentroId).SingleOrDefaultAsync(ct);
+        // Misma visibilidad que la consulta del vehículo: los T1 se atienden desde cualquier centro.
+        var centro=await db.Vehiculos.VisiblePara(a).Where(x=>x.Id==vehiculoId&&x.Activo).Select(x=>(Guid?)x.CentroId).SingleOrDefaultAsync(ct);
         if(!centro.HasValue)return NotFound();
         var q=SistemaLlantas.Infrastructure.Services.LlantasDisponibles.Consulta(db).Where(x=>x.CentroId==centro);
         if(!string.IsNullOrWhiteSpace(buscar)){var term=buscar.Trim();q=q.Where(x=>x.Codigo.Contains(term)||(x.Serial != null && x.Serial.Contains(term))||x.Marca.Nombre.Contains(term)||x.Referencia.Nombre.Contains(term)||x.Dimension.Nombre.Contains(term));}
@@ -208,7 +209,7 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
             q=q.Where(x=>x.Id==db.SolicitudesOperacion.Where(y=>y.Activo&&(y.GrupoOperacionId??y.Id)==(x.GrupoOperacionId??x.Id)).OrderBy(y=>y.Id).Select(y=>y.Id).First());
         }
         var total=await q.CountAsync(ct);
-        var items=await q.OrderByDescending(x=>x.FechaCreacion).ThenBy(x=>x.Id).Skip((Math.Max(1,pagina)-1)*30).Take(grupoId.HasValue?100:30).Select(x=>new{
+        var items=await q.OrderByDescending(x=>x.FechaCreacion).ThenBy(x=>x.Id).Skip((Math.Clamp(pagina,1,1_000_000)-1)*30).Take(grupoId.HasValue?100:30).Select(x=>new{
             RowVersion=Convert.ToBase64String(x.RowVersion),x.DestinoDesplazada,x.PosicionDestinoDesplazadaId,x.CentroDestinoId,x.DestinoSolicitadoJson,x.HistorialRevisionJson,x.Ejecutor,x.FechaEjecucion,
             CantidadPosiciones=db.SolicitudesOperacion.Count(y=>y.Activo&&(y.GrupoOperacionId??y.Id)==(x.GrupoOperacionId??x.Id)),
             Aprobadas=db.SolicitudesOperacion.Count(y=>y.Activo&&(y.GrupoOperacionId??y.Id)==(x.GrupoOperacionId??x.Id)&&y.Estado==EstadoSolicitudOperacion.APROBADO),
@@ -220,7 +221,7 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
             PosicionOrigen=db.PosicionesVehiculo.Where(p=>p.Id==x.PosicionOrigenId).Select(p=>p.Codigo).FirstOrDefault(),
             PosicionDestino=db.PosicionesVehiculo.Where(p=>p.Id==x.PosicionDestinoId).Select(p=>p.Codigo).FirstOrDefault(),
             x.KilometrajeVehiculo,x.Motivo,x.Observaciones,x.ActividadProgramadaId,x.Aprobador,x.FechaDecision,x.MotivoRechazo}).ToListAsync(ct);
-        return Ok(new{items,total,pagina=Math.Max(1,pagina),tamano=30});
+        return Ok(new{items,total,pagina=Math.Clamp(pagina,1,1_000_000),tamano=30});
     }
     // La rotación programada no se ejecuta al solicitar: queda pendiente en Autorizaciones.
     private async Task VincularRotacion(CrearSolicitudOperacionDto dto,AlcanceCentros a,CancellationToken ct)
@@ -285,7 +286,7 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
     {
         var item=await db.SolicitudesOperacion.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id,ct);
         if(item is null||!item.Activo)throw new SolicitudNoEncontradaException();
-        if(!alcance.Autoriza(item.CentroId)&&!(item.CentroDestinoId.HasValue&&alcance.Autoriza(item.CentroDestinoId.Value)))throw new UnauthorizedAccessException();
+        if(!alcance.Autoriza(item.CentroId)&&!(item.CentroDestinoId.HasValue&&alcance.Autoriza(item.CentroDestinoId.Value))&&!await EsMontajeT1Propio(item,ct))throw new UnauthorizedAccessException();
         return await MapSolicitudAsync(item,ct);
     }
     private async Task<SolicitudOperacionDto> MapSolicitudAsync(SolicitudOperacion x,CancellationToken ct)

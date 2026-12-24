@@ -33,7 +33,9 @@ public sealed class UsuariosImportacionController(LlantasDbContext db,IConfigura
                 var resultado = await Analizar(dto.Csv, ct);
                 if (string.IsNullOrWhiteSpace(dto.Password))
                     resultado.Errores.Add(new(0, "Contraseña", "Contraseña requerida para el lote.", ""));
-                if (!resultado.PuedeImportar) return BadRequest(resultado);
+                if (UsuariosController.ClaveDemasiadoCorta(dto.Password))
+                    resultado.Errores.Add(new(0, "Contraseña", UsuariosController.MensajeClaveCorta, ""));
+                if (!resultado.PuedeImportar || UsuariosController.ClaveDemasiadoCorta(dto.Password)) return BadRequest(resultado);
                 foreach (var fila in resultado.Filas)
                 {
                     var user = UsuariosController.CrearEntidad(new(fila.Correo, fila.Nombre,

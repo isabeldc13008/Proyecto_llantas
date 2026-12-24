@@ -73,6 +73,7 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
         if (!string.IsNullOrWhiteSpace(dto.RowVersion)) db.Entry(e).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(dto.RowVersion);
         if (e.EstadoLlantaId != dto.EstadoLlantaId && (await EsMontadaAsync(e.EstadoLlantaId, ct) || await EsMontadaAsync(dto.EstadoLlantaId, ct)))
             throw new ConflictoException("El montaje y desmontaje de una llanta se hacen desde Montajes, no al editarla.");
+        if (e.EstadoLlantaId != dto.EstadoLlantaId) await ValidarCambioEstadoDirectoAsync(e.Id, e.EstadoLlantaId, dto.EstadoLlantaId, ct);
         await ValidarAsync(dto, id, e.ReferenciaId != dto.ReferenciaId || e.TipoLlantaId != dto.TipoLlantaId, ct); e.CambiarIdentificacion(e.Codigo, dto.Serial); e.MarcaId = dto.MarcaId; e.ReferenciaId = dto.ReferenciaId;
         e.DimensionId = dto.DimensionId; e.TipoLlantaId = dto.TipoLlantaId; e.EstadoLlantaId = dto.EstadoLlantaId; e.CentroId = dto.CentroId;
         if (!string.IsNullOrWhiteSpace(dto.UbicacionActual)) e.UbicacionActual = dto.UbicacionActual.Trim(); e.FechaCompra = dto.FechaCompra; e.Costo = dto.Costo; e.ProfundidadInicial = dto.ProfundidadInicial;
@@ -88,6 +89,20 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
 
     private Task<bool> EsMontadaAsync(Guid estadoId, CancellationToken ct) =>
         db.EstadosLlanta.IgnoreQueryFilters().AnyAsync(x => x.Id == estadoId && (x.Codigo == "MONTADA" || x.Codigo == "MON"), ct);
+
+    // La edición no puede sustituir a los flujos con aprobación: ni la disposición final
+    // ni el estado de una llanta que tiene una orden, solicitud o despacho en curso.
+    private async Task ValidarCambioEstadoDirectoAsync(Guid llantaId, Guid actual, Guid nuevo, CancellationToken ct)
+    {
+        if (await db.EstadosLlanta.IgnoreQueryFilters().AnyAsync(x => (x.Id == actual || x.Id == nuevo)
+                && (x.EsDisposicionFinal || x.Codigo == "PEND_DISPOSICION" || x.Codigo == "DISPOSICION_FINAL"), ct))
+            throw new ConflictoException("La disposición final se gestiona desde su módulo, con evaluación y aprobación.");
+        var cerradas = new[] { "CERRADA", "RECHAZADA", "NO_REPARABLE", "DISPOSICION_FINAL", "RETORNADA_INVENTARIO" };
+        if (await db.OrdenesServicioLlanta.AnyAsync(x => x.LlantaId == llantaId && x.Activo && !cerradas.Contains(x.Estado), ct)
+            || await db.SolicitudesOperacion.AnyAsync(x => x.LlantaId == llantaId && x.Activo
+                && (x.Estado == EstadoSolicitudOperacion.PENDIENTE_APROBACION || x.Estado == EstadoSolicitudOperacion.APROBADO), ct))
+            throw new ConflictoException("La llanta tiene un proceso en curso; su estado solo cambia desde ese proceso.");
+    }
 
     // Mismas reglas que la carga masiva con montaje, con kilometraje y fecha obligatorios.
     private async Task RegistrarMontajeInicialAsync(Llanta llanta, GuardarLlantaDto dto, string usuario, CancellationToken ct)

@@ -5,12 +5,12 @@ using SistemaLlantas.Domain.Entities;
 namespace SistemaLlantas.Infrastructure.Services;
 public sealed partial class OperacionService
 {
- public Task ValidarAsignacionesAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> filas,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null)=>ValidarAsignacionesCoreAsync(vehiculoId,filas,alcance,grupoExcluir,ct,solicitudExcluir,actividadExcluir);
- private async Task ValidarAsignacionesCoreAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> filas,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null)
+ public Task ValidarAsignacionesAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> filas,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null,bool permitirT1=false)=>ValidarAsignacionesCoreAsync(vehiculoId,filas,alcance,grupoExcluir,ct,solicitudExcluir,actividadExcluir,permitirT1);
+ private async Task ValidarAsignacionesCoreAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> filas,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null,bool permitirT1=false)
  {
   await ReglaLlantaTerminal.ValidarAsync(db,filas.Select(f=>f.LlantaId).Concat(filas.Where(f=>f.LlantaActualId.HasValue).Select(f=>f.LlantaActualId!.Value)),ct);
   AsignacionesMontaje.Validar(filas);
-  var vehicle=await db.Vehiculos.SingleOrDefaultAsync(v=>v.Id==vehiculoId&&v.Activo&&v.Estado=="Activo"&&v.Centro.Activo&&(alcance.VerTodos||alcance.CentroIds.Contains(v.CentroId)),ct)??throw new ValidacionException("Vehículo inactivo o fuera del alcance.");
+  var vehicle=await db.Vehiculos.SingleOrDefaultAsync(v=>v.Id==vehiculoId&&v.Activo&&v.Estado=="Activo"&&v.Centro.Activo&&(alcance.VerTodos||alcance.CentroIds.Contains(v.CentroId)||(permitirT1&&v.SGrupoOperativo=="T1")),ct)??throw new ValidacionException("Vehículo inactivo o fuera del alcance.");
   var ids=filas.Select(f=>f.PosicionId).ToArray();
   var positions=await db.PosicionesVehiculo.Where(p=>ids.Contains(p.Id)&&p.Activo&&p.EjeVehiculo.Activo&&p.EjeVehiculo.VehiculoId==vehiculoId).ToListAsync(ct);
   var active=await db.AsignacionesLlantaPosicion.Where(a=>a.EsActiva&&ids.Contains(a.PosicionVehiculoId)).ToListAsync(ct);
@@ -36,7 +36,7 @@ public sealed partial class OperacionService
   var group=solicitudes[0].GrupoOperacionId;
   if((!group.HasValue&&solicitudes.Count!=1)||solicitudes.Any(s=>s.GrupoOperacionId!=group))throw new ConflictoException("Las solicitudes no pertenecen al mismo grupo de montaje.");
   var vehicleId=await db.PosicionesVehiculo.Where(p=>p.Id==solicitudes[0].PosicionDestinoId).Select(p=>(Guid?)p.EjeVehiculo.VehiculoId).SingleOrDefaultAsync(ct)??throw new ConflictoException("La posición programada ya no existe.");
-  await ValidarAsignacionesCoreAsync(vehicleId,solicitudes.Select(s=>new AsignacionMontajeDto(s.PosicionDestinoId??Guid.Empty,s.LlantaId,s.LlantaDesplazadaId)).ToList(),alcance,group,ct,solicitudes.Count==1?solicitudes[0].Id:null,solicitudes.Count==1?solicitudes[0].ActividadProgramadaId:null);
+  await ValidarAsignacionesCoreAsync(vehicleId,solicitudes.Select(s=>new AsignacionMontajeDto(s.PosicionDestinoId??Guid.Empty,s.LlantaId,s.LlantaDesplazadaId)).ToList(),alcance,group,ct,solicitudes.Count==1?solicitudes[0].Id:null,solicitudes.Count==1?solicitudes[0].ActividadProgramadaId:null,permitirT1:true);
   var vehicle=await db.Vehiculos.SingleOrDefaultAsync(v=>v.Id==vehicleId,ct)??throw new ConflictoException("El vehículo ya no existe.");
   if(solicitudes.Any(s=>!s.Activo||s.CentroId!=vehicle.CentroId||s.Estado!=EstadoSolicitudOperacion.APROBADO))throw new ConflictoException("Una solicitud ya fue procesada o no pertenece al centro del vehículo.");
   var positionIds=solicitudes.Select(s=>s.PosicionDestinoId!.Value).ToArray();

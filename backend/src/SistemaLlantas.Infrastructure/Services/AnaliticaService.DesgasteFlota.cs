@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SistemaLlantas.Application.Analitica;
 using SistemaLlantas.Application.Common;
 
@@ -33,7 +33,7 @@ public sealed partial class AnaliticaService
                 && !assignments.Any(s => s.LlantaId == x.LlantaId && s.Id != x.Id
                     && s.FechaInicio < x.FechaFin && (!s.FechaFin.HasValue || s.FechaFin > x.FechaInicio))
         }).GroupBy(x => x.LlantaId).Select(g => new {
-            Id = g.Key, Total = g.Count(), Validos = g.Count(x => x.Valido), Km = g.Sum(x => x.KilometrajeRecorrido)
+            Id = g.Key, Km = g.Count() == g.Sum(x => x.Valido ? 1 : 0) ? g.Sum(x => x.KilometrajeRecorrido) : null
         });
         // SQL-side joins and aggregation; no inventory materialization, no fallback to older complete readings.
         return from c in cohort
@@ -58,7 +58,7 @@ public sealed partial class AnaliticaService
                        ? (r.ProfundidadExterior < r.ProfundidadCentro
                            ? (r.ProfundidadExterior < r.ProfundidadInterior ? r.ProfundidadExterior : r.ProfundidadInterior)
                            : (r.ProfundidadCentro < r.ProfundidadInterior ? r.ProfundidadCentro : r.ProfundidadInterior)) : null,
-                   Km = k != null && k.Total == k.Validos ? k.Km : null
+                   Km = k.Km
                };
     }
 

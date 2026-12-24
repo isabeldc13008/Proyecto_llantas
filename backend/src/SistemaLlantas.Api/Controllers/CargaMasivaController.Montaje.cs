@@ -132,7 +132,7 @@ public sealed partial class CargaMasivaController
             }
             var brandMatches=brands.Where(x=>string.Equals(x.Codigo,V("Marca"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Nombre,V("Marca"),StringComparison.OrdinalIgnoreCase)||string.Equals(x.Abreviatura,V("Marca"),StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
             if(brandMatches.Count!=1)E("Marca","Catálogo inexistente o ambiguo.");
-            var brand=brandMatches.SingleOrDefault();var rf=Find(refs.Where(x=>x.MarcaId==brand?.Id),"Referencia");var dim=Find(dims,"Dimension");var type=Find(types,"TipoLlanta");var center=Find(centers,"Centro");var state=Find(states,"Estado");
+            var brand=brandMatches.Count==1?brandMatches[0]:null;var rf=Find(refs.Where(x=>x.MarcaId==brand?.Id),"Referencia");var dim=Find(dims,"Dimension");var type=Find(types,"TipoLlanta");var center=Find(centers,"Centro");var state=Find(states,"Estado");
             if(rf is not null&&type is not null&&rf.TipoLlantaId is not null&&rf.TipoLlantaId!=type.Id)E("Referencia",$"La referencia '{rf.Nombre}' es de tipo '{rf.TipoLlanta?.Nombre}' y no de tipo '{type.Nombre}'.");
             if(brand?.Abreviatura is not {Length:2} abbr || abbr.Any(c=>c is < 'A' or > 'Z'))E("Marca","La marca requiere abreviatura de dos letras A-Z configurada.");
             if(center is not null&&!scope.Autoriza(center.Id))E("Centro","Centro fuera del alcance autorizado.");
@@ -160,9 +160,10 @@ public sealed partial class CargaMasivaController
                 }
                 if(state?.Codigo!="MONTADA")E("Estado","La modalidad con montaje requiere estado MONTADA.");
                 km=Number("KilometrajeMontaje",9999999999999999.99m);
-                if(V("FechaMontaje")!="")
+                if(V("FechaMontaje")=="")E("FechaMontaje","La fecha de montaje es obligatoria (yyyy-MM-ddTHH:mm:ss±HH:mm).");
+                else
                 {
-                    if(!DateTimeOffset.TryParseExact(V("FechaMontaje"),"yyyy-MM-dd'T'HH:mm:sszzz",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)||d>DateTimeOffset.UtcNow)E("FechaMontaje","Use yyyy-MM-ddTHH:mm:ss±HH:mm, no futura, o deje vacío.");else date=d;
+                    if(!DateTimeOffset.TryParseExact(V("FechaMontaje"),"yyyy-MM-dd'T'HH:mm:sszzz",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)||d>DateTimeOffset.UtcNow)E("FechaMontaje","Use yyyy-MM-ddTHH:mm:ss±HH:mm, no futura.");else date=d;
                 }
             }
             else if(state?.Codigo=="MONTADA")E("Estado","Solo inventario no puede declarar un montaje.");

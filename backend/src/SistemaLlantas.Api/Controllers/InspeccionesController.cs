@@ -19,7 +19,7 @@ public sealed partial class InspeccionesController(IInspeccionService service, L
     public Task<OpcionesInspeccionDto> Opciones(CancellationToken ct) => service.ObtenerOpcionesAsync(ct);
     [HttpGet("contexto/{vehiculoId:guid}")]
     public async Task<ActionResult<ContextoInspeccionDto>> Contexto(Guid vehiculoId, CancellationToken ct) =>
-        await service.ObtenerContextoAsync(vehiculoId, User.AlcanceCentros(), ct, PuedeInspeccionarNacional) is { } x ? Ok(x) : NotFound();
+        await service.ObtenerContextoAsync(vehiculoId, User.AlcanceCentros(), ct, PuedeInspeccionarNacional, Usuario()) is { } x ? Ok(x) : NotFound();
     [HttpGet("resumen")]
     public Task<ResumenInspeccionesDto> Resumen(CancellationToken ct)=>service.ResumenAsync(Usuario(),User.IsInRole("TECNICO"),User.AlcanceCentros(),ct);
     [HttpGet("historial")]
@@ -71,7 +71,7 @@ public sealed partial class InspeccionesController(IInspeccionService service, L
             await CorregirLlantaFisicaAsync(inspection,posicionId,dto,operaciones,ciclo,ct);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         });
-        var contexto=await service.ObtenerContextoAsync(vehicleId,User.AlcanceCentros(),ct,PuedeInspeccionarNacional);
+        var contexto=await service.ObtenerContextoAsync(vehicleId,User.AlcanceCentros(),ct,PuedeInspeccionarNacional,Usuario());
         var estado=await service.ObtenerAsync(id,User.AlcanceCentros(),ct,Usuario(),true);
         return Ok(contexto is null?null:contexto with {Inspeccion=estado});
     }
@@ -117,7 +117,7 @@ public sealed partial class InspeccionesController(IInspeccionService service, L
     [HttpGet("alertas"),Authorize(Policy="Alertas.Consultar")]
     public Task<IReadOnlyList<AlertaDto>> Alertas(CancellationToken ct)=>service.AlertasAsync(User.AlcanceCentros(),ct);
     [HttpPut("alertas/{id:guid}/estado"),Authorize(Policy="Alertas.Gestionar")]
-    public Task<AlertaDto> EstadoAlerta(Guid id,CambiarAlertaDto dto,CancellationToken ct){if(string.Equals(dto.Estado,"DESCARTADA",StringComparison.OrdinalIgnoreCase)&&!User.HasClaim("permiso","alertas.descartar"))throw new UnauthorizedAccessException("No tiene permiso para descartar alertas.");return service.CambiarAlertaAsync(id,dto,Usuario(),User.AlcanceCentros(),ct);}
+    public Task<AlertaDto> EstadoAlerta(Guid id,CambiarAlertaDto dto,CancellationToken ct){if(Enum.TryParse<SistemaLlantas.Domain.Entities.EstadoAlerta>(dto.Estado,true,out var estado)&&estado==SistemaLlantas.Domain.Entities.EstadoAlerta.DESCARTADA&&!User.HasClaim("permiso","alertas.descartar"))throw new UnauthorizedAccessException("No tiene permiso para descartar alertas.");return service.CambiarAlertaAsync(id,dto,Usuario(),User.AlcanceCentros(),ct);}
     [HttpPost("{id:guid}/evidencias"), Authorize(Policy = "Inspecciones.Crear"), RequestSizeLimit(10_485_760)]
     public async Task<ActionResult<object>> AdjuntarEvidencia(Guid id, [FromForm] IFormFile archivo, CancellationToken ct, [FromQuery]Guid? inconsistenciaId=null)
     {
@@ -127,7 +127,9 @@ public sealed partial class InspeccionesController(IInspeccionService service, L
         if (extension is not ".jpg" and not ".jpeg" and not ".png" and not ".pdf" || archivo.ContentType is not "image/jpeg" and not "image/png" and not "application/pdf")
             return BadRequest(new { message = "Formato no permitido. Adjunta JPG, PNG o PDF." });
         var alcance = User.AlcanceCentros();
-        if (!await InspeccionEnAlcance(id).AnyAsync(ct)) return NotFound(new { message = "La inspección no existe o no está autorizada." });
+        // Adjuntar evidencia es continuar la inspección: solo quien la inició.
+        var usuario = Usuario();
+        if (!await InspeccionEnAlcance(id).AnyAsync(x => x.TecnicoId == usuario, ct)) return NotFound(new { message = "La inspección no existe o no está autorizada." });
         await using var input = archivo.OpenReadStream();
         var signature = new byte[8]; var read = await input.ReadAsync(signature, ct); input.Position = 0;
         var jpeg = read >= 3 && signature[0] == 0xff && signature[1] == 0xd8 && signature[2] == 0xff;

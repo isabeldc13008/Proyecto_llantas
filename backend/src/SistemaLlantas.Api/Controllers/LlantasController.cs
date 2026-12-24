@@ -34,7 +34,7 @@ public sealed class LlantasController(ILlantaService service,ICicloVidaLlantaSer
         var items=await service.ExportarAsync(consulta,User.AlcanceCentros(),ct);
         if(string.Equals(formato,"csv",StringComparison.OrdinalIgnoreCase))
         {
-            static string C(string? value)=>$"\"{(value??string.Empty).Replace("\"","\"\"")}\"";
+            static string C(string? value)=>SistemaLlantas.Api.Security.Csv.Celda(value);
             var csv=new StringBuilder("Codigo,Serial,Marca,Referencia,Dimension,Aplicacion,Estado,Centro,Ubicacion,Vehiculo,Posicion,Profundidad,KilometrajeAcumulado,Reencauches,UltimaInspeccion\r\n");
             foreach(var x in items)csv.AppendLine(string.Join(',',C(x.Codigo),C(x.Serial),C(x.Marca),C(x.Referencia),C(x.Dimension),C(x.Tipo),C(x.Estado),C(x.Centro),C(x.UbicacionActual),C(x.VehiculoActual),C(x.PosicionActual),x.ProfundidadInicial,x.KilometrajeAcumulado,x.NumeroReencauches,C(x.UltimaInspeccion?.ToString("O"))));
             return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(),"text/csv","llantas.csv");

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
+﻿using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -218,6 +218,11 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
                 await File.ReadAllTextAsync(seedPath)
             );
             if (desdeModelo)
+                await AgregarEstadosDeMigracionAsync(db);
+            if (desdeModelo)
+                // Regla que crea la migración AddInspectionAlertsAndEvidenceMetadata.
+                await db.Database.ExecuteSqlRawAsync("IF NOT EXISTS (SELECT 1 FROM dbo.TBL_ParametroAlerta WHERE SCodigo='DIFERENCIA_HOMBROS_MM') INSERT INTO dbo.TBL_ParametroAlerta (GId,SCodigo,SNombre,STipo,SDescripcion,SOperador,NValor,SUnidad,SPrioridad,BActivo,SUsuarioCreacion,DFechaCreacion) VALUES (NEWID(),'DIFERENCIA_HOMBROS_MM','Diferencia entre hombros','DIFERENCIA_HOMBROS','','>=',3,'mm','Alta',1,'migration',SYSDATETIMEOFFSET());");
+            if (desdeModelo)
                 await db.Database.ExecuteSqlRawAsync("UPDATE dbo.TBL_Marca SET SAbreviatura=LEFT(SCodigo,2) WHERE SAbreviatura IS NULL;");
             schemaPrepared = true;
         }
@@ -226,6 +231,28 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
         await DevelopmentSecuritySeeder.SeedAsync(services);
 
         await CompletarDatosDePruebaAsync(db);
+    }
+
+    // Catálogo que en una base real inserta la migración SeedTireLifecycleStates.
+    private static async Task AgregarEstadosDeMigracionAsync(LlantasDbContext db)
+    {
+        (string Codigo, string Nombre, bool Montaje, bool Terminal)[] estados =
+        [
+            ("DISPONIBLE", "Disponible", true, false), ("MONTADA", "Montada", false, false),
+            ("EN_INSPECCION", "En inspección", false, false), ("PEND_APROBACION", "Pendiente de aprobación", false, false),
+            ("EN_REPARACION", "En reparación", false, false), ("EN_REENCAUCHE", "En reencauche", false, false),
+            ("EN_TRASLADO", "En traslado", false, false), ("PEND_DISPOSICION", "Pendiente disposición", false, false),
+            ("DISPOSICION_FINAL", "Disposición final", false, true), ("BLOQUEADA", "Bloqueada", false, false),
+            ("INACTIVA", "Inactiva", false, false)
+        ];
+        var existentes = await db.EstadosLlanta.IgnoreQueryFilters().Select(x => x.Codigo).ToListAsync();
+        foreach (var e in estados.Where(x => !existentes.Contains(x.Codigo)))
+            db.EstadosLlanta.Add(new EstadoLlanta
+            {
+                Codigo = e.Codigo, Nombre = e.Nombre, PermiteMontaje = e.Montaje,
+                EsDisposicionFinal = e.Terminal, UsuarioCreacion = "seed-integration-tests"
+            });
+        await db.SaveChangesAsync();
     }
 
     // El SQL de datos asume los valores por defecto que dejan las migraciones; solo aplican si la columna se omite.

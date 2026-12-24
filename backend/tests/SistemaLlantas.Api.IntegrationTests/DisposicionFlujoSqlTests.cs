@@ -24,8 +24,8 @@ public sealed class DisposicionFlujoSqlTests
         {
             await db.Database.EnsureCreatedAsync();
             var origin=new Centro{Codigo="BEL",Nombre="Bello"};var r1=new Centro{Codigo="R1",Nombre="R1 Medellín",Relevancia="R1"};
-            var brand=new Marca{Codigo="M",Nombre="Marca"};var reference=new Referencia{Codigo="R",Nombre="Referencia",Marca=brand};var dimension=new Dimension{Codigo="D",Nombre="Dimensión"};var type=new TipoLlanta{Codigo="T",Nombre="Tipo"};
-            var available=new EstadoLlanta{Codigo="DISPONIBLE",Nombre="Disponible"};
+            var brand=new Marca{Codigo="M",Nombre="Marca",Abreviatura="MA"};var reference=new Referencia{Codigo="R",Nombre="Referencia",Marca=brand};var dimension=new Dimension{Codigo="D",Nombre="Dimensión"};var type=new TipoLlanta{Codigo="T",Nombre="Tipo"};
+            var available=new EstadoLlanta{Codigo="DISPONIBLE",Nombre="Disponible",PermiteMontaje=true};
             var provider=new ProveedorServicio{Codigo="SV",Nombre="Receptor",Tipo="DisposicionFinal"};
             var tires=Enumerable.Range(1,18).Select(i=>new Llanta($"LL-{i:000}",$"SER-{i:000}"){Centro=origin,Marca=brand,Referencia=reference,Dimension=dimension,TipoLlanta=type,EstadoLlanta=available}).ToArray();
             db.AddRange(tires);db.AddRange(r1,provider,new EstadoLlanta{Codigo="EN_TRASLADO",Nombre="En traslado"},new EstadoLlanta{Codigo="DISPOSICION_FINAL",Nombre="Disposición final",EsDisposicionFinal=true});await db.SaveChangesAsync();
@@ -40,7 +40,7 @@ public sealed class DisposicionFlujoSqlTests
             Assert.Equal(16,await ElegibilidadDisposicion.Consulta(db).CountAsync());
             await Assert.ThrowsAsync<ValidacionException>(()=>proposalController.Propuestas(batch with{Origen="INSPECCION"},default));
             var filtered=await queryService.OrdenesAsync(new(Buscar:"SER-001",CentroIds:[origin.Id],Estados:["PENDIENTE_EVALUACION_TECNICA"],OrdenarPor:"llanta"),new(false,[origin.Id]),default);Assert.Single(filtered.Items);
-            var facet=await queryService.FiltrosAsync("llanta","LL-001",1,new(),new(false,[origin.Id]),default);Assert.Single(facet.Items);
+            var facet=await queryService.FiltrosAsync("llanta",tires[0].Codigo,1,new(),new(false,[origin.Id]),default);Assert.Single(facet.Items);
             Assert.Empty((await queryService.OrdenesAsync(new(),new(false,[r1.Id]),default)).Items);
             foreach(var tire in tires)
             {

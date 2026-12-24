@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SistemaLlantas.Api.Security;
@@ -19,7 +19,7 @@ public sealed partial class DisposicionController
   await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>{
    await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
    var existing=await db.OrdenesServicioLlanta.Where(o=>orderIds.Contains(o.Id)).ToListAsync(ct);
-   if(existing.Count>0){if(existing.Count!=dto.Items.Count||existing.Any(o=>o.UsuarioCreacion!=user||o.Tipo!=TipoServicioLlanta.DisposicionFinal||o.OrigenTipo!=dto.Origen||o.Motivo!=dto.Motivo.Trim()||o.Observaciones!=dto.Observacion?.Trim()||!dto.Items.Any(i=>i.OrdenId==o.Id&&i.LlantaId==o.LlantaId)||!a.Autoriza(o.CentroOrigenId)))throw new ConflictoException("La propuesta ya fue procesada o cambió. Actualiza antes de continuar.");await tx.CommitAsync(ct);return;}
+   if(existing.Count>0){if(existing.Count!=dto.Items.Count||existing.Any(o=>o.UsuarioCreacion!=user||o.Tipo!=TipoServicioLlanta.DisposicionFinal||o.OrigenTipo!=dto.Origen||o.Motivo!=dto.Motivo.Trim()||!dto.Items.Any(i=>i.OrdenId==o.Id&&i.LlantaId==o.LlantaId)||!a.Autoriza(o.CentroOrigenId)))throw new ConflictoException("La propuesta ya fue procesada o cambió. Actualiza antes de continuar.");await tx.CommitAsync(ct);return;}
    if(dto.Origen=="MONTAJE"&&(dto.Items.Count!=1||!dto.PosicionOrigenId.HasValue||!await db.PosicionesVehiculo.AnyAsync(p=>p.Id==dto.PosicionOrigenId&&p.LlantaActualId==ids[0]&&(a.VerTodos||a.CentroIds.Contains(p.EjeVehiculo.Vehiculo.CentroId)),ct)))throw new ValidacionException("La propuesta desde montaje requiere una posición vigente de la llanta.");
    await ReglaLlantaTerminal.ValidarAsync(db,ids,ct);
    var tires=await ElegibilidadDisposicion.Consulta(db).Where(t=>ids.Contains(t.Id)&&(a.VerTodos||a.CentroIds.Contains(t.CentroId))).ToListAsync(ct);

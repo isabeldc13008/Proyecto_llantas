@@ -22,14 +22,14 @@ public class ImportRowsOfflineTests
             ReferenceReenc=new(){Codigo="BA_MR_001_D300",MarcaId=BrandReenc.Id};
             Position=new(){Codigo="1",EjeVehiculo=new(){Vehiculo=new(){NumeroInterno="10",Placa="AAA111",CentroId=Center.Id}}};
         }
-        public Dictionary<string,string> Row()=>new(StringComparer.OrdinalIgnoreCase){["Marca"]=Brand.Codigo,["Referencia"]=Reference.Codigo,["Dimension"]=Dimension.Codigo,["TipoLlanta"]=Type.Codigo,["Centro"]=Center.Codigo,["Estado"]=State.Codigo,["Placa"]="AAA111",["Posicion"]="1",["ProfundidadInicial"]="10"};
+        public Dictionary<string,string> Row()=>new(StringComparer.OrdinalIgnoreCase){["Marca"]=Brand.Codigo,["Referencia"]=Reference.Codigo,["Dimension"]=Dimension.Codigo,["TipoLlanta"]=Type.Codigo,["Centro"]=Center.Codigo,["Estado"]=State.Codigo,["Placa"]="AAA111",["Posicion"]="1",["ProfundidadInicial"]="10",["FechaMontaje"]="2026-01-01T12:00:00-05:00"};
         public (List<CargaMasivaController.ImportRow> Rows,List<CargaMasivaController.RowError> Errors,List<CargaMasivaController.RowWarning> Warnings) Validate(List<Dictionary<string,string>> rows,string mode="montaje",string[]? existingSerials=null,Guid[]? occupied=null,AlcanceCentros? scope=null)=>
             CargaMasivaController.ValidateImportRows(rows,mode,[Center],[Brand,BrandReenc],[Reference,ReferenceReenc],[Dimension],[Type],[State],existingSerials??[],[Position],occupied??[],scope??new(true,[]),"operador");
     }
     [Fact] public void PreviewDoesNotMutatePositionOrAllocateCodesAndPreservesUnknownData()
     {
         var s=new Scenario();var result=s.Validate([s.Row()]);Assert.Empty(result.Errors);
-        var row=Assert.Single(result.Rows);Assert.Null(s.Position.LlantaActualId);Assert.Null(row.Date);Assert.Null(row.Km);
+        var row=Assert.Single(result.Rows);Assert.Null(s.Position.LlantaActualId);Assert.NotNull(row.Date);Assert.Null(row.Km);
         Assert.Equal(10m,row.Tire.ProfundidadInicial);Assert.Null(row.Tire.Serial);Assert.Null(row.Tire.IdentificadorOriginal);
         Assert.Equal("PENDIENTE",row.Tire.Codigo);Assert.Equal(s.State.Id,row.Tire.EstadoLlantaId);Assert.Equal(s.Position,row.Position);
     }
@@ -63,6 +63,13 @@ public class ImportRowsOfflineTests
     public void InvalidMeasurementIsReportedByColumn(string field,string value)
     {
         var s=new Scenario();var row=s.Row();row[field]=value;var result=s.Validate([row]);Assert.Empty(result.Rows);Assert.Contains(result.Errors,e=>e.Campo==field);
+    }
+    // Regla confirmada: no hay montaje sin fecha de inicio de asignación.
+    [Theory] [InlineData("")] [InlineData(null)] [InlineData("01/01/2026")]
+    public void MountWithoutValidStartDateIsRejected(string? value)
+    {
+        var s=new Scenario();var row=s.Row();if(value is null)row.Remove("FechaMontaje");else row["FechaMontaje"]=value;
+        var result=s.Validate([row]);Assert.Empty(result.Rows);Assert.Contains(result.Errors,e=>e.Campo=="FechaMontaje");
     }
     [Fact] public void SuppliedMountDateAndKmAndLifeArePreserved()
     {

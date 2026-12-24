@@ -23,7 +23,7 @@ public sealed class MantenimientoSqlTests
             // Only this generated test database: permit legacy anomalies to exercise defensive reads.
             await db.Database.ExecuteSqlRawAsync("DROP INDEX [IX_AsignacionLlantaPosicion_GLlantaId] ON [dbo].[TBL_AsignacionLlantaPosicion]; DROP INDEX [IX_AsignacionLlantaPosicion_GPosicionVehiculoId] ON [dbo].[TBL_AsignacionLlantaPosicion];");
             var center = new Centro { Codigo = "A", Nombre = "Visible" }; var hidden = new Centro { Codigo = "B", Nombre = "Oculto" };
-            var brand = new Marca { Codigo = "M", Nombre = "Marca" };var reference = new Referencia { Codigo = "R", Nombre = "Referencia", Marca = brand };
+            var brand = new Marca { Codigo = "M", Nombre = "Marca", Abreviatura = "MA" };var reference = new Referencia { Codigo = "R", Nombre = "Referencia", Marca = brand };
             var dimension = new Dimension { Codigo = "D", Nombre = "Dimension" };var type = new TipoLlanta { Codigo = "T", Nombre = "Tipo" };
             var state = new EstadoLlanta { Codigo = "MON", Nombre = "Montada" };
             var vehicle = new Vehiculo { Centro = center, NumeroInterno = "V1", Placa = "AAA111", Tipo = "Camion", Kilometraje = 5000 };
@@ -73,7 +73,7 @@ public sealed class MantenimientoSqlTests
             var detail=await service.DetalleMantenimientoAsync(alertTire.Id,scope,default);
             Assert.Null(detail.Pronostico.Valor);Assert.Null(detail.ResolucionRiesgo.Valor);Assert.Null(Assert.Single(detail.Alertas.Items).Severidad.Valor);
             var changed = await Assert.ThrowsAsync<ValidacionException>(() => new ProgramacionService(db).CrearAsync(new() {
-                Tipo="Inspección",Inicio=DateTimeOffset.UtcNow.AddDays(1),Fin=DateTimeOffset.UtcNow.AddDays(1).AddHours(1),
+                Tipo="Reparación",Inicio=DateTimeOffset.UtcNow.AddDays(1),Fin=DateTimeOffset.UtcNow.AddDays(1).AddHours(1),
                 CentroId=center.Id,VehiculoId=vehicle.Id,TecnicoUsuarioId=Guid.NewGuid(),LlantaId=measured.Id,PosicionVehiculoId=p2.Id
             },"qa",scope,default));
             Assert.Contains("montaje",changed.Message);

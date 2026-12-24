@@ -100,7 +100,7 @@ public sealed partial class InspeccionesController
         }
         catch(DbUpdateException e) when(e.InnerException is SqlException {Number:2601 or 2627})
         { throw new ConflictoException("Ya existe una llanta con el código o serial indicado. Busca la llanta existente."); }
-        var contexto=await service.ObtenerContextoAsync(vehiculoId,User.AlcanceCentros(),ct,PuedeInspeccionarNacional);
+        var contexto=await service.ObtenerContextoAsync(vehiculoId,User.AlcanceCentros(),ct,PuedeInspeccionarNacional,Usuario());
         var estado=await service.ObtenerAsync(id,User.AlcanceCentros(),ct,Usuario(),true);
         return Created(string.Empty,contexto is null?null:contexto with {Inspeccion=estado});
     }
