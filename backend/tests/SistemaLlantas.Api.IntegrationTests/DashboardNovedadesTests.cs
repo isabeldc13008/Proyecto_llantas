@@ -9,7 +9,7 @@ namespace SistemaLlantas.Api.IntegrationTests;
 public sealed class DashboardNovedadesTests(TestApplicationFactory factory) : IClassFixture<TestApplicationFactory>
 {
     [Fact]
-    public async Task Novedades_RespetanElAlcanceYUsanLaUltimaInspeccionFinalizada()
+    public async Task Resumen_RespetaElAlcanceEnPendientesYMenorProfundidad()
     {
         _ = factory.CreateClient();
         await using var scope = factory.Services.CreateAsyncScope();
@@ -35,19 +35,20 @@ public sealed class DashboardNovedadesTests(TestApplicationFactory factory) : IC
         inspeccion.Detalles.Add(new() { PosicionVehiculoId = posicion.Id, LlantaId = llanta.Id, ProfundidadExterior = 6, ProfundidadCentro = 4.5m, ProfundidadInterior = 7 });
         db.Inspecciones.Add(inspeccion);
         await db.SaveChangesAsync();
+        db.SolicitudesOperacion.AddRange(
+            new() { Tipo = "Montaje", CentroId = centro.Id, LlantaId = llanta.Id, Motivo = "QA", Solicitante = "qa", Estado = EstadoSolicitudOperacion.PENDIENTE_APROBACION },
+            new() { Tipo = "Montaje", CentroId = centro.Id, LlantaId = llanta.Id, Motivo = "QA", Solicitante = "qa", Estado = EstadoSolicitudOperacion.APROBADO },
+            new() { Tipo = "Montaje", CentroId = centro.Id, LlantaId = llanta.Id, Motivo = "QA", Solicitante = "qa", Estado = EstadoSolicitudOperacion.EJECUTADO });
+        await db.SaveChangesAsync();
         var service = scope.ServiceProvider.GetRequiredService<IDashboardService>();
 
-        var propio = (await service.ObtenerAsync(null, new(false, [centro.Id]), default)).Novedades;
-        var ajeno = (await service.ObtenerAsync(null, new(false, []), default)).Novedades;
+        var propio = await service.ObtenerAsync(null, new(false, [centro.Id]), default);
+        var ajeno = await service.ObtenerAsync(null, new(false, []), default);
 
-        var profundidad = Assert.Single(propio.MenorProfundidad);
+        var profundidad = Assert.Single(propio.MenorProfundidad!);
         Assert.Equal((llanta.Codigo, 4.5m, "NOV001"), (profundidad.LlantaCodigo, profundidad.ProfundidadMinima, profundidad.Placa));
-        Assert.Equal(1, propio.VehiculosSinInspeccion);
-        Assert.Equal("NOV002", Assert.Single(propio.SinInspeccion).Placa);
-        Assert.Equal(new DashboardSemanaDto(1, 0, 1, 0), propio.Semana);
-        Assert.Equal(llanta.Codigo, Assert.Single(propio.Movimientos).LlantaCodigo);
-        Assert.Empty(ajeno.MenorProfundidad);
-        Assert.Empty(ajeno.SinInspeccion);
-        Assert.Empty(ajeno.Movimientos);
+        Assert.Equal(new DashboardPendientesDto(1, 1), propio.Pendientes);
+        Assert.Empty(ajeno.MenorProfundidad!);
+        Assert.Equal(new DashboardPendientesDto(0, 0), ajeno.Pendientes);
     }
 }

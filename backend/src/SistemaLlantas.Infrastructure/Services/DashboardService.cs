@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using SistemaLlantas.Application.Common;
 using SistemaLlantas.Application.Dashboard;
 using SistemaLlantas.Domain.Entities;
@@ -6,7 +7,7 @@ using SistemaLlantas.Infrastructure.Persistence;
 
 namespace SistemaLlantas.Infrastructure.Services;
 
-public sealed class DashboardService(LlantasDbContext db):IDashboardService
+public sealed class DashboardService(LlantasDbContext db,ILogger<DashboardService>? logger=null):IDashboardService
 {
  public async Task<DashboardResumenDto> ObtenerAsync(Guid? centroId,AlcanceCentros alcance,CancellationToken ct)
  {
@@ -35,14 +36,28 @@ public sealed class DashboardService(LlantasDbContext db):IDashboardService
   var centerRows=await db.Centros.AsNoTracking().Where(c=>allowed.Contains(c.Id)).OrderBy(c=>c.Nombre).Select(c=>new{c.Id,c.Nombre,Llantas=db.Llantas.Count(t=>t.CentroId==c.Id),Vehiculos=db.Vehiculos.Count(v=>v.Activo&&v.CentroId==c.Id),Criticas=db.AlertasInspeccion.Count(a=>a.Activo&&a.CentroId==c.Id&&(a.Estado==EstadoAlerta.ABIERTA||a.Estado==EstadoAlerta.EN_PROCESO)&&(a.Tipo.Contains("CRIT")||a.Tipo.Contains("PROFUNDIDAD"))),Vencidas=db.ActividadesProgramadas.Count(a=>a.Activo&&a.CentroId==c.Id&&a.TipoActividad.Contains("Inspe")&&(a.FechaFinProgramada??a.FechaProgramada)<now&&(a.Estado==EstadoActividad.Pendiente||a.Estado==EstadoActividad.Vencida)),Pendientes=db.ActividadesProgramadas.Count(a=>a.Activo&&a.CentroId==c.Id&&(a.Estado==EstadoActividad.Pendiente||a.Estado==EstadoActividad.EnEjecucion||a.Estado==EstadoActividad.Vencida))}).ToListAsync(ct);
   var centers=centerRows.Select(x=>new DashboardCentroDto(x.Id,x.Nombre,x.Llantas,x.Vehiculos,x.Criticas,x.Vencidas,x.Pendientes,x.Criticas>0?"Crítico":x.Vencidas>0||x.Pendientes>0?"Atención":"Estable")).ToList();
   var total=await tires.CountAsync(ct);var other=Math.Max(0,total-mounted-available-repair-retread);
-  var novedades=await NovedadesAsync(allowed,vehicles,now,ct);
-  return new(new(total,mounted,available,attentionCount,inspectionsOverdue,incomplete,repair,retread,disposal,pending),attention.OrderBy(x=>x.Prioridad=="CRITICA"?0:x.Prioridad=="ALTA"?1:2).Take(8).ToList(),today,new(controlled,complete,incomplete,vehiclesAlert,controlled>0?Math.Round(complete*100m/controlled,1):null),new(mounted,available,repair,retread,other),centers,novedades);
+  var pendientes=await OpcionalAsync("pendientes",()=>PendientesAsync(allowed,ct),ct);
+  var menorProfundidad=await OpcionalAsync("menor profundidad",()=>MenorProfundidadAsync(allowed,ct),ct);
+  return new(new(total,mounted,available,attentionCount,inspectionsOverdue,incomplete,repair,retread,disposal,pending),attention.OrderBy(x=>x.Prioridad=="CRITICA"?0:x.Prioridad=="ALTA"?1:2).Take(8).ToList(),today,new(controlled,complete,incomplete,vehiclesAlert,controlled>0?Math.Round(complete*100m/controlled,1):null),new(mounted,available,repair,retread,other),centers,pendientes,menorProfundidad);
  }
 
- // Datos informativos; no aplica umbrales de reemplazo, solo ordena lo registrado.
- private async Task<DashboardNovedadesDto> NovedadesAsync(List<Guid> allowed,IQueryable<Vehiculo> vehicles,DateTimeOffset now,CancellationToken ct)
+ // Una sección secundaria que falle queda en el registro y no tumba el tablero completo.
+ private async Task<T?> OpcionalAsync<T>(string seccion,Func<Task<T>> consulta,CancellationToken ct) where T:class
  {
-  var finalizadas=db.Inspecciones.AsNoTracking().Where(i=>i.Activo&&i.Estado==EstadoInspeccion.Finalizada&&allowed.Contains(i.CentroId));
+  try{return await consulta();}
+  catch(Exception ex)when(!ct.IsCancellationRequested){logger?.LogError(ex,"Tablero: no se pudo consultar {Seccion}.",seccion);return null;}
+ }
+
+ private async Task<DashboardPendientesDto> PendientesAsync(List<Guid> allowed,CancellationToken ct)
+ {
+  var solicitudes=db.SolicitudesOperacion.AsNoTracking().Where(s=>s.Activo&&allowed.Contains(s.CentroId));
+  return new(await solicitudes.CountAsync(s=>s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION,ct),
+   await solicitudes.CountAsync(s=>s.Estado==EstadoSolicitudOperacion.APROBADO,ct));
+ }
+
+ // Informativo: no aplica umbrales de reemplazo, solo ordena lo registrado.
+ private async Task<IReadOnlyList<DashboardProfundidadDto>> MenorProfundidadAsync(List<Guid> allowed,CancellationToken ct)
+ {
   var montadas=await db.AsignacionesLlantaPosicion.AsNoTracking().Where(a=>a.Activo&&a.EsActiva&&allowed.Contains(a.Llanta.CentroId))
    .Select(a=>new{a.Llanta.Codigo,a.PosicionVehiculo.EjeVehiculo.Vehiculo.Placa,Posicion=a.PosicionVehiculo.Codigo,Centro=a.Llanta.Centro.Nombre,
     Ultima=db.InspeccionesDetalle.Where(d=>d.LlantaId==a.LlantaId&&d.Inspeccion.Activo&&d.Inspeccion.Estado==EstadoInspeccion.Finalizada&&(d.ProfundidadExterior!=null||d.ProfundidadCentro!=null||d.ProfundidadInterior!=null))
@@ -50,21 +65,6 @@ public sealed class DashboardService(LlantasDbContext db):IDashboardService
   var menor=montadas.Where(x=>x.Ultima!=null).Select(x=>new DashboardProfundidadDto(x.Codigo,x.Placa,x.Posicion,x.Centro,
     new[]{x.Ultima!.ProfundidadExterior,x.Ultima.ProfundidadCentro,x.Ultima.ProfundidadInterior}.Min()!.Value,x.Ultima.FechaCreacion))
    .OrderBy(x=>x.ProfundidadMinima).ThenBy(x=>x.LlantaCodigo).Take(5).ToList();
-
-  var limite=now.AddDays(-30);
-  var sinInspeccion=vehicles.Where(v=>!finalizadas.Any(i=>i.VehiculoId==v.Id&&i.FechaCreacion>=limite));
-  var cuantos=await sinInspeccion.CountAsync(ct);
-  var lista=await sinInspeccion.Select(v=>new{v.NumeroInterno,v.Placa,Centro=v.Centro.Nombre,Ultima=finalizadas.Where(i=>i.VehiculoId==v.Id).Max(i=>(DateTimeOffset?)i.FechaCreacion)})
-   .OrderBy(x=>x.Ultima).ThenBy(x=>x.Placa).Take(5).ToListAsync(ct);
-
-  var semana=now.AddDays(-7);var anterior=now.AddDays(-14);
-  var movimientos=db.Movimientos.AsNoTracking().Where(m=>m.Activo&&allowed.Contains(m.CentroId));
-  var cifras=new DashboardSemanaDto(
-   await finalizadas.CountAsync(i=>i.FechaCreacion>=semana,ct),await finalizadas.CountAsync(i=>i.FechaCreacion>=anterior&&i.FechaCreacion<semana,ct),
-   await movimientos.CountAsync(m=>m.FechaCreacion>=semana,ct),await movimientos.CountAsync(m=>m.FechaCreacion>=anterior&&m.FechaCreacion<semana,ct));
-  var ultimos=await movimientos.OrderByDescending(m=>m.FechaCreacion).Take(5)
-   .Select(m=>new DashboardMovimientoDto(m.Numero,m.Tipo,m.Centro.Nombre,m.FechaCreacion,m.Detalles.Select(d=>d.Llanta.Codigo).FirstOrDefault(),m.Detalles.Count)).ToListAsync(ct);
-
-  return new(menor,cuantos,lista.Select(x=>new DashboardSinInspeccionDto(x.NumeroInterno,x.Placa,x.Centro,x.Ultima)).ToList(),cifras,ultimos);
+  return menor;
  }
 }
