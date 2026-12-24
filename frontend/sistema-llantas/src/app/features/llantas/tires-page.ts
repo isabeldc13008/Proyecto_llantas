@@ -9,6 +9,7 @@ import { TiresApi } from '../../core/services/tires-api';
 import { DataTableToolbar, TableColumn, TableFilter } from '../../shared/data-table-toolbar';
 import { AuthService } from '../../core/auth/auth.service';
 import { TireLifecycleDrawer } from './tire-lifecycle-drawer';
+import { VehiclePosition, VehicleSummary } from '../vehicles/vehicles-api';
 
 type TireRow = Tire & { compromiso?: string | null };
 
@@ -34,6 +35,12 @@ export class TiresPage implements OnInit {
   editing = signal<Tire | null>(null);
   showForm = signal(false);
   selectedMarcaId = signal('');
+  montada = signal(false);
+  vehicles = signal<VehicleSummary[]>([]);
+  freePositions = signal<VehiclePosition[]>([]);
+  private autoAplicacion = '';
+  // Fecha de hoy en Colombia (UTC-5).
+  readonly today = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
   metrics = signal<TireMetrics>({
     total: 0,
     montadas: 0,
@@ -116,7 +123,7 @@ export class TiresPage implements OnInit {
     },
     {
       key: 'tipoLlantaIds',
-      label: 'Tipo de llanta',
+      label: 'Aplicación',
       type: 'multi',
       options: this.options('tipos-llanta').map((x) => ({ value: x.id, label: x.nombre })),
     },
@@ -171,7 +178,6 @@ export class TiresPage implements OnInit {
   readonly visibleCenters = computed(() => new Set(this.tires().map((x) => x.centro)).size);
   readonly visibleStates = computed(() => new Set(this.tires().map((x) => x.estado)).size);
   form = this.fb.group({
-    codigo: ['', [Validators.maxLength(50)]],
     serial: ['', [Validators.maxLength(100)]],
     marcaId: ['', Validators.required],
     referenciaId: ['', Validators.required],
@@ -179,12 +185,16 @@ export class TiresPage implements OnInit {
     tipoLlantaId: ['', Validators.required],
     estadoLlantaId: ['', Validators.required],
     centroId: ['', Validators.required],
-    ubicacionActual: ['', Validators.required],
+    ubicacionActual: [''],
     fechaCompra: [''],
     costo: [null as number | null, [Validators.min(0)]],
     profundidadInicial: [null as number | null, [Validators.min(0), Validators.max(100)]],
     fechaIngreso: [''],
     observaciones: [''],
+    vehiculoId: [''],
+    posicionVehiculoId: [''],
+    kilometrajeMontaje: [null as number | null, [Validators.min(0)]],
+    fechaMontaje: [''],
   });
   readonly types = [
     'marcas',
@@ -212,14 +222,84 @@ export class TiresPage implements OnInit {
       .subscribe((v) => {
         this.selectedMarcaId.set(v ?? '');
         this.form.get('referenciaId')!.setValue('', { emitEvent: false });
+        this.applyAplicacion('');
       });
+    this.onChange('referenciaId', (id) => this.applyAplicacion(id));
+    this.onChange('estadoLlantaId', () => this.updateMontaje());
+    this.onChange('centroId', () => this.updateMontaje());
+    this.onChange('vehiculoId', (id) => this.loadPositions(id));
+  }
+  private onChange(name: string, run: (value: string) => void) {
+    this.form
+      .get(name)!
+      .valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((v) => run((v as string | null) ?? ''));
+  }
+  // La referencia trae su aplicación configurada; si no la tiene, se elige a mano.
+  private applyAplicacion(referenciaId: string) {
+    const control = this.form.get('tipoLlantaId')!;
+    const aplicacion = this.options('referencias').find((x) => x.id === referenciaId)?.tipoLlantaId;
+    if (aplicacion) control.setValue(aplicacion);
+    else if (this.autoAplicacion && control.value === this.autoAplicacion) control.setValue('');
+    this.autoAplicacion = aplicacion ?? '';
+  }
+  private isMontada(estadoId?: string | null) {
+    const codigo = this.options('estados-llanta').find((x) => x.id === estadoId)?.codigo;
+    return codigo === 'MONTADA' || codigo === 'MON';
+  }
+  // Al editar no se puede pasar a Montada: eso se hace en Montajes.
+  estadoOptions() {
+    const all = this.options('estados-llanta');
+    const current = this.editing();
+    if (!current || this.isMontada(this.catalogId('estados-llanta', current.estado))) return all;
+    return all.filter((x) => !this.isMontada(x.id));
+  }
+  private updateMontaje() {
+    const montada = !this.editing() && this.isMontada(this.form.get('estadoLlantaId')!.value);
+    this.montada.set(montada);
+    for (const name of ['vehiculoId', 'posicionVehiculoId', 'kilometrajeMontaje', 'fechaMontaje']) {
+      const control = this.form.get(name)!;
+      control.setValidators(
+        montada
+          ? name === 'kilometrajeMontaje'
+            ? [Validators.required, Validators.min(0)]
+            : [Validators.required]
+          : [],
+      );
+      control.updateValueAndValidity({ emitEvent: false });
+    }
+    this.form.get('vehiculoId')!.setValue('', { emitEvent: false });
+    this.form.get('posicionVehiculoId')!.setValue('', { emitEvent: false });
+    this.vehicles.set([]);
+    this.freePositions.set([]);
+    const centroId = this.form.get('centroId')!.value;
+    if (!montada || !centroId) return;
+    this.api.vehicles(centroId).subscribe({
+      next: (r) => {
+        if (this.form.get('centroId')!.value === centroId)
+          this.vehicles.set(r.items.filter((x) => x.estado.toLowerCase() === 'activo'));
+      },
+      error: (e) => this.formError.set(e.userMessage),
+    });
+  }
+  private loadPositions(vehiculoId: string) {
+    this.form.get('posicionVehiculoId')!.setValue('', { emitEvent: false });
+    this.freePositions.set([]);
+    if (!vehiculoId) return;
+    this.api.vehicle(vehiculoId).subscribe({
+      next: (v) => {
+        if (this.form.get('vehiculoId')!.value === vehiculoId)
+          this.freePositions.set(v.ejes.flatMap((e) => e.posiciones).filter((p) => !p.llantaId));
+      },
+      error: (e) => this.formError.set(e.userMessage),
+    });
   }
   load(page = 1) {
     this.loading.set(true);
     this.error.set('');
     forkJoin({
       list: this.api.list(page, this.search.value, this.sortBy, this.filterValues),
-      metrics: this.api.metrics('', {}),
+      metrics: this.api.metrics(this.search.value, this.filterValues),
     }).subscribe({
       next: (r) => {
         this.tires.set(r.list.items);
@@ -272,17 +352,36 @@ export class TiresPage implements OnInit {
     this.form.reset(
       {
         profundidadInicial: tire?.profundidadInicial ?? null,
-        codigo: tire?.codigo ?? '',
         serial: tire?.serial ?? '',
         ubicacionActual: tire?.ubicacionActual ?? '',
         marcaId,
         referenciaId: this.catalogId('referencias', tire?.referencia),
         dimensionId: this.catalogId('dimensiones', tire?.dimension),
         tipoLlantaId: this.catalogId('tipos-llanta', tire?.tipo),
-        estadoLlantaId: this.catalogId('estados-llanta', tire?.estado),
+        estadoLlantaId: tire
+          ? this.catalogId('estados-llanta', tire.estado)
+          : this.defaultEstadoId(),
         centroId: this.catalogId('centros', tire?.centro),
+        fechaCompra: tire?.fechaCompra ?? '',
+        costo: tire?.costo ?? null,
+        observaciones: tire?.observaciones ?? '',
       },
       { emitEvent: false },
+    );
+    this.autoAplicacion = '';
+    const ubicacion = this.form.get('ubicacionActual')!;
+    ubicacion.setValidators(tire ? [Validators.required] : []);
+    ubicacion.updateValueAndValidity({ emitEvent: false });
+    const estado = this.form.get('estadoLlantaId')!;
+    if (tire && this.isMontada(estado.value)) estado.disable({ emitEvent: false });
+    else estado.enable({ emitEvent: false });
+    this.updateMontaje();
+  }
+  private defaultEstadoId() {
+    const states = this.options('estados-llanta');
+    return (
+      (states.find((x) => x.codigo === 'DISPONIBLE') ?? states.find((x) => x.codigo === 'DIS'))?.id ??
+      ''
     );
   }
   close() {
@@ -300,9 +399,19 @@ export class TiresPage implements OnInit {
     }
     this.formError.set('');
     this.loading.set(true);
-    const raw = this.form.getRawValue();
+    const { vehiculoId, posicionVehiculoId, kilometrajeMontaje, fechaMontaje, ...raw } =
+      this.form.getRawValue();
     const dto = {
       ...raw,
+      // El código, la ubicación y la fecha de ingreso de una llanta nueva los asigna el sistema.
+      codigo: '',
+      ...(this.montada()
+        ? {
+            posicionVehiculoId,
+            kilometrajeMontaje,
+            fechaMontaje: `${fechaMontaje}T00:00:00-05:00`,
+          }
+        : {}),
       fechaCompra: raw.fechaCompra || null,
       fechaIngreso: raw.fechaIngreso || null,
       observaciones: raw.observaciones || null,
@@ -323,7 +432,7 @@ export class TiresPage implements OnInit {
     });
   }
   toggle(t: Tire) {
-    if (confirm(`¿Desea ${t.activo ? 'inactivar' : 'activar'} la llanta ${t.codigo}?`))
+    if (confirm(`¿Desea ${t.activo ? 'inactivar' : 'activar'} la llanta ${t.serial || t.codigo}?`))
       this.api.setActive(t.id, !t.activo).subscribe({
         next: () => this.load(this.page()),
         error: (e) => this.error.set(e.userMessage),

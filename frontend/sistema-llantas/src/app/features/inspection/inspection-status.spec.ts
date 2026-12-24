@@ -14,6 +14,7 @@ describe('Estados persistidos de Inspecciones',()=>{
  it('exige llanta, tres lecturas válidas, condición y recomendación; cero es válido',()=>{
   const d={posicionId:'p',llantaId:'t',exterior:0,centro:0,interior:0,condicionId:'c',recomendacionId:'r'};
   expect(validInspectionReading(d)).toBeTrue();
-  for(const patch of [{llantaId:null},{exterior:null},{centro:NaN},{interior:16},{condicionId:null},{recomendacionId:null}])expect(validInspectionReading({...d,...patch})).toBeFalse();
+  for(const patch of [{llantaId:null},{exterior:null},{centro:NaN},{interior:25.5},{condicionId:null},{recomendacionId:null}])expect(validInspectionReading({...d,...patch})).toBeFalse();
+  for(const mm of [20,25])expect(validInspectionReading({...d,exterior:mm,centro:mm,interior:mm})).toBeTrue();
  });
 });

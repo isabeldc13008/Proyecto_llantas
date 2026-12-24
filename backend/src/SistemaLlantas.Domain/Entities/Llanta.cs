@@ -38,8 +38,11 @@ public sealed class Llanta : EntidadAuditable
     public Llanta(string codigo, string? serial)
     {
         CambiarIdentificacion(codigo, serial);
-        FechaIngreso = DateOnly.FromDateTime(DateTime.UtcNow);
+        FechaIngreso = HoyColombia(DateTimeOffset.UtcNow);
     }
+
+    // Colombia es UTC-5 todo el año: de noche la fecha UTC ya es la del día siguiente.
+    public static DateOnly HoyColombia(DateTimeOffset ahora) => DateOnly.FromDateTime(ahora.ToOffset(TimeSpan.FromHours(-5)).DateTime);
 
     public void CambiarIdentificacion(string codigo, string? serial)
     {

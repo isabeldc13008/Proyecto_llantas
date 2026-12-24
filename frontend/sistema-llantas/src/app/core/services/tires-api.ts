@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { CatalogItem, Page, Tire, TireDetail, TireInput, TireMetrics } from '../models/api.models';
 import { CatalogsApi } from './catalogs-api';
+import { VehicleDetail, VehicleSummary } from '../../features/vehicles/vehicles-api';
 
 @Injectable({providedIn:'root'})
 export class TiresApi {
@@ -22,6 +23,8 @@ export class TiresApi {
   setActive(id:string,activo:boolean){return this.http.patch<void>(`/api/llantas/${id}/estado`,{activo});}
   history(id:string){return this.http.get<TireDetail>(`/api/llantas/${id}/historial`);}
   transfer(id:string,centroDestinoId:string,motivo:string,observaciones:string){return this.http.post<void>(`/api/llantas/${id}/traslados`,{centroDestinoId,motivo,observaciones:observaciones||null});}
+  vehicles(centroId:string){return this.http.get<Page<VehicleSummary>>('/api/vehiculos',{params:{centroId,activo:true,pageSize:1000}});}
+  vehicle(id:string){return this.http.get<VehicleDetail>(`/api/vehiculos/${id}`);}
   catalog(type:string):Observable<Page<CatalogItem>>{
     return this.catalogsApi.all(type,true).pipe(map(items=>({items,pageNumber:1,pageSize:items.length,totalItems:items.length,totalPages:1})));
   }

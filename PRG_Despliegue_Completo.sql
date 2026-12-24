@@ -5,11 +5,11 @@
 -- PARTE 1: agrega la columna del alcance de la intervencion. SIEMPRE se aplica.
 -- PARTE 1B: corrige el nombre de una columna que usa "Ver ficha".
 -- PARTE 3: al final, verificacion de solo lectura de columnas faltantes.
--- PARTE 2: solicitudes huerfanas que siguen reservando llanta y posicion.
---          Con @Aplicar = 0 solo las lista. Revisar y, si es correcto,
---          cambiar @Aplicar a 1 y ejecutar de nuevo.
---          No mueve llantas: solo rechaza las solicitudes. Si el trabajo de una
---          actividad Cumplida sigue pendiente, debe programarse de nuevo.
+-- PARTE 2: rechaza las solicitudes huerfanas que siguen reservando llanta y
+--          posicion, y las lista antes de cambiarlas. No mueve llantas.
+--          El estado anterior queda escrito en SMotivoRechazo.
+--
+-- EJECUTAR COMPLETO, TAL COMO ESTA. No hay que cambiar nada.
 -- NEstado solicitud: 1 PENDIENTE_APROBACION, 2 APROBADO, 3 RECHAZADO, 5 DEVUELTO
 -- NEstado actividad: 2 Cumplida, 4 Cancelada
 -- =============================================================
@@ -17,7 +17,7 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET QUOTED_IDENTIFIER ON;
 
-DECLARE @Aplicar bit = 0;   -- solo afecta la PARTE 2
+DECLARE @Aplicar bit = 1;   -- PARTE 2: aplica la liberacion
 DECLARE @Motivo nvarchar(500) = N'Solicitud liberada: su programacion ya estaba cancelada, cumplida o eliminada';
 
 -- -------------------------------------------------------------
@@ -82,7 +82,7 @@ IF @Aplicar = 1
 BEGIN
     UPDATE s
     SET s.NEstado = 3,
-        s.SMotivoRechazo = @Motivo,
+        s.SMotivoRechazo = CONCAT(@Motivo, N' (estado anterior ', s.NEstado, N')'),
         s.SUsuarioModificacion = N'script-PRG',
         s.DFechaModificacion = SYSDATETIMEOFFSET()
     FROM dbo.TBL_SolicitudOperacion s

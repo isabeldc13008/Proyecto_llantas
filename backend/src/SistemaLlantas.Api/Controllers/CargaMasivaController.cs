@@ -77,8 +77,10 @@ public sealed partial class CargaMasivaController(LlantasDbContext db,IVehiculoS
    var dimension=Resolve(dimensions,"Dimension");
    var type=Resolve(types,"TipoLlanta");
    var state=Resolve(states,"Estado");
+   if(reference?.TipoLlantaId is not null&&type is not null&&reference.TipoLlantaId!=type.Id)Error("TipoLlanta","La aplicación no corresponde a la referencia seleccionada.");
    if(!codes.Add(Value("CodigoLlanta")))Error("CodigoLlanta","Identificador duplicado en el archivo o en el sistema.");
    if(!serials.Add(Value("Serial")))Error("Serial","Serial duplicado en el archivo o en el sistema.");
+   if(Value("Ubicacion")=="")Error("Ubicacion","Obligatorio.");
    var parsed=decimal.TryParse(Value("ProfundidadInicial"),NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var depth);
    if(!parsed || depth < 0m || depth > 25m)Error("ProfundidadInicial","Debe ser un número entre 0 y 25.");
    var dto=new GuardarLlantaDto{
@@ -117,7 +119,7 @@ public sealed partial class CargaMasivaController(LlantasDbContext db,IVehiculoS
    db.Llantas.Add(new Llanta(dto.Codigo,dto.Serial){
     MarcaId=dto.MarcaId,ReferenciaId=dto.ReferenciaId,DimensionId=dto.DimensionId,
     TipoLlantaId=dto.TipoLlantaId,EstadoLlantaId=dto.EstadoLlantaId,CentroId=dto.CentroId,
-    UbicacionActual=dto.UbicacionActual,ProfundidadInicial=dto.ProfundidadInicial,UsuarioCreacion=User.Username()
+    UbicacionActual=dto.UbicacionActual!,ProfundidadInicial=dto.ProfundidadInicial,UsuarioCreacion=User.Username()
    });
   // Confirm saves tires and load status together inside the existing transaction.
   return resolved.Tires.Count;

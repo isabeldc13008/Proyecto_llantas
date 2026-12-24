@@ -70,11 +70,9 @@ interface RoleRow {
   nombre: string;
   permisos: string[];
 }
-interface ReceivingCompany {
-  id: string;
-  codigo: string;
-  nombre: string;
+interface Provider extends CatalogItem {
   tipo: string;
+  bandas?: string[];
 }
 const PROVIDERS_URL = '/api/servicios-llanta/proveedores';
 @Component({
@@ -102,11 +100,17 @@ export class CatalogAdmin implements OnInit {
     { key: 'regionales', name: 'Regionales', description: 'Agrupación territorial de centros' },
     { key: 'centros', name: 'Centros', description: 'Centros operativos por regional' },
     {
+      key: 'proveedores',
+      name: 'Proveedores',
+      description: 'Aliados de reencauche y talleres de reparación',
+    },
+    {
       key: 'empresas-receptoras',
       name: 'Empresas receptoras',
       description: 'Destino de las llantas en disposición final',
     },
   ];
+  readonly servicios = this.types.filter((x) => x.key === 'proveedores');
   readonly disposicion = this.types.filter((x) => x.key === 'empresas-receptoras');
   readonly seguridad = this.types.filter((x) => x.key === 'usuarios' || x.key === 'roles');
   readonly catalogosLlantas = this.types.filter((x) =>
@@ -128,6 +132,8 @@ export class CatalogAdmin implements OnInit {
   codigo = '';
   nombre = '';
   parentId = '';
+  tipoLlantaId = '';
+  aplicaciones = signal<CatalogItem[]>([]);
   relevancia: string | null = null;
   search = '';
   parentFilter = '';
@@ -188,12 +194,16 @@ export class CatalogAdmin implements OnInit {
         this.centers.set(centers);
         return;
       }
-      const all =
-        this.selected().key === 'empresas-receptoras'
-          ? (await firstValueFrom(this.http.get<ReceivingCompany[]>(PROVIDERS_URL)))
-              .filter((x) => !x.tipo || x.tipo === 'DisposicionFinal')
-              .map((x) => ({ ...x, activo: true }) as CatalogItem)
-          : await firstValueFrom(this.catalogsApi.all(this.selected().key));
+      const key = this.selected().key;
+      const all: CatalogItem[] = this.isProvider()
+        ? (await firstValueFrom(this.http.get<Provider[]>(PROVIDERS_URL)))
+            .filter((x) =>
+              key === 'proveedores'
+                ? x.tipo !== 'DisposicionFinal'
+                : !x.tipo || x.tipo === 'DisposicionFinal',
+            )
+            .map((x) => ({ ...x, activo: true }))
+        : await firstValueFrom(this.catalogsApi.all(key));
       const term = this.search.trim().toLocaleLowerCase('es');
       const parentType =
         this.selected().key === 'referencias'
@@ -203,6 +213,11 @@ export class CatalogAdmin implements OnInit {
             : '';
       this.brands.set(
         parentType ? await firstValueFrom(this.catalogsApi.all(parentType, true)) : [],
+      );
+      this.aplicaciones.set(
+        this.selected().key === 'referencias'
+          ? await firstValueFrom(this.catalogsApi.all('tipos-llanta', true))
+          : [],
       );
       this.records.set(
         all.filter(
@@ -223,6 +238,22 @@ export class CatalogAdmin implements OnInit {
     }
   }
   abreviatura = '';
+  tipoProveedor = 'Reencauche';
+  bandasTexto = '';
+  isProvider() {
+    return ['proveedores', 'empresas-receptoras'].includes(this.selected().key);
+  }
+  providerType(record: CatalogItem) {
+    const tipo = (record as Provider).tipo;
+    return tipo === 'Reparacion' ? 'Reparación' : tipo || 'General';
+  }
+  providerBands(record: CatalogItem) {
+    return (record as Provider).bandas?.join(', ') || '—';
+  }
+  private bands() {
+    const lines = this.bandasTexto.split('\n').map((x) => x.trim());
+    return [...new Set(lines.filter(Boolean))];
+  }
   autoCode() {
     return ['marcas', 'referencias', 'dimensiones', 'tipos-llanta'].includes(this.selected().key);
   }
@@ -236,6 +267,9 @@ export class CatalogAdmin implements OnInit {
     this.nombre = '';
     this.parentId = '';
     this.relevancia = null;
+    this.tipoLlantaId = '';
+    this.tipoProveedor = 'Reencauche';
+    this.bandasTexto = '';
     this.username = '';
     this.password = '';
     this.roleId = '';
@@ -251,7 +285,10 @@ export class CatalogAdmin implements OnInit {
     this.codigo = record.codigo;
     this.nombre = record.nombre;
     this.parentId = record.padreId ?? '';
+    this.tipoLlantaId = record.tipoLlantaId ?? '';
     this.relevancia = record.relevancia ?? null;
+    this.tipoProveedor = (record as Provider).tipo ?? '';
+    this.bandasTexto = (record as Provider).bandas?.join('\n') ?? '';
     this.showForm = true;
   }
   async save() {
@@ -262,7 +299,7 @@ export class CatalogAdmin implements OnInit {
     )
       return;
     this.error.set('');
-    if (this.selected().key === 'empresas-receptoras') return this.saveCompany();
+    if (this.isProvider()) return this.saveProvider();
     try {
       const body = {
         codigo: this.codigo.trim(),
@@ -272,6 +309,9 @@ export class CatalogAdmin implements OnInit {
           ? { abreviatura: this.abreviatura.trim().toUpperCase() || null }
           : {}),
         ...(this.selected().key === 'centros' ? { relevancia: this.relevancia } : {}),
+        ...(this.selected().key === 'referencias'
+          ? { tipoLlantaId: this.tipoLlantaId || null }
+          : {}),
       };
       const saved = await firstValueFrom(
         this.editingId
@@ -291,11 +331,20 @@ export class CatalogAdmin implements OnInit {
       this.error.set(error?.userMessage ?? 'No fue posible guardar el parámetro.');
     }
   }
-  private async saveCompany() {
+  private async saveProvider() {
+    const isCompany = this.selected().key === 'empresas-receptoras';
+    const tipo = isCompany ? 'DisposicionFinal' : this.tipoProveedor;
+    const bandas = this.bands();
+    if (!isCompany && bandas.some((x) => x.length > 100)) {
+      this.error.set('Cada banda admite máximo 100 caracteres.');
+      return;
+    }
     const body = {
       codigo: this.codigo.trim(),
       nombre: this.nombre.trim(),
-      tipo: 'DisposicionFinal',
+      // La API exige un valor y al editar no cambia el tipo guardado.
+      tipo: tipo || 'General',
+      ...(isCompany ? {} : { bandas: tipo === 'Reparacion' ? [] : bandas }),
     };
     try {
       await firstValueFrom(
@@ -308,7 +357,12 @@ export class CatalogAdmin implements OnInit {
       setTimeout(() => (this.message = ''), 2500);
       await this.load();
     } catch (error: any) {
-      this.error.set(error?.userMessage ?? 'No fue posible guardar la empresa receptora.');
+      this.error.set(
+        error?.userMessage ??
+          (isCompany
+            ? 'No fue posible guardar la empresa receptora.'
+            : 'No fue posible guardar el proveedor.'),
+      );
     }
   }
   async toggle(record: CatalogItem) {

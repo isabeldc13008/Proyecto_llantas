@@ -273,6 +273,23 @@ describe('Montajes: ejecución y envío', () => {
     expect(page.confirmation()).toContain('retirada a Reparación');
   });
 
+  it('fila 52: identifica la llanta entrante y la saliente de cada posición aprobada', () => {
+    page.acceptDetail(vehicle);
+    const row = {
+      posicionId: 'p1',
+      llantaId: 'n1',
+      llantaActualId: 't1',
+      codigo: 'N1',
+      serial: 'S9',
+      marcaReferencia: 'Marca · Ref',
+      dimension: '295',
+    };
+    expect(page.incomingTire(row)).toBe('N1 · S9 · Marca · Ref · 295');
+    expect(page.outgoingTire(row)).toBe('LL1');
+    expect(page.outgoingTire({ ...row, llantaActualId: 'otra' })).toBe('');
+    expect(page.outgoingTire({ ...row, posicionId: 'p2', llantaActualId: null })).toBe('');
+  });
+
   it('F23: desde la actividad ejecuta la posición 1 de un trailer sin odómetro', async () => {
     route.snapshot.queryParamMap = convertToParamMap({
       actividadId: 'a1',
