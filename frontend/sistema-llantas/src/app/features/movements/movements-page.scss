@@ -6,3 +6,7 @@
 
 .mounts-layout,.mounts-layout.selecting-plan{grid-template-columns:minmax(0,1fr)}
 [hidden]{display:none!important}.mount-stages{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.mount-stages [aria-current="step"]{border-color:#c8102e;color:#a30e28;font-weight:700}.operation-context{padding:16px}.works-below{margin-top:24px;min-width:0}.intervened{background:#fff3f4;border-left:4px solid #c8102e}.position-table small{display:block}.mileage{margin:16px}.mount-stages button{flex:1;min-width:160px}
+
+.approved-tire{display:grid;gap:.15rem;min-width:0}.approved-tire small{color:#647c8a;overflow-wrap:anywhere}
+/* top = alto de la barra superior. El panel de acciones se deja sin fijar para no tapar la franja. */
+.vehicle-banner{position:sticky;top:70px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem;padding:.6rem .9rem;background:#102e46;color:#fff;border-radius:10px;font-size:.8rem;box-shadow:0 4px 14px #102e4633;overflow-wrap:anywhere}.vehicle-banner strong{font-size:1.15rem;letter-spacing:.06em}.mounts-page:has(.vehicle-banner) .action-panel{position:static}

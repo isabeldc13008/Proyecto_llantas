@@ -63,7 +63,27 @@ public sealed class FichaYEmpresaReceptoraTests
   Assert.Equal(HttpStatusCode.BadRequest,longRename.StatusCode);
  }
 
+ [Fact]
+ public async Task AltaDeProveedorDeReencauche_GuardaLasBandas()
+ {
+  await using var factory=new TestApplicationFactory();
+  var client=factory.CreateClient();await Login(client,"administrador","admin123");
+  const string url="/api/servicios-llanta/proveedores";
+
+  var created=await client.PostAsJsonAsync(url,new{codigo="ren-01",nombre="Reencauchadora ficticia",tipo="Reencauche",bandas=new[]{"Banda A","Banda B"}});
+
+  Assert.Equal(HttpStatusCode.OK,created.StatusCode);
+  var list=await client.GetFromJsonAsync<BandProvider[]>(url);
+  var saved=Assert.Single(list!,x=>x.Codigo=="REN-01");
+  Assert.Equal(["Banda A","Banda B"],saved.Bandas);
+  var cleared=await client.PutAsJsonAsync($"{url}/{saved.Id}",new{codigo="REN-01",nombre=saved.Nombre,tipo="Reencauche",bandas=Array.Empty<string>()});
+  Assert.Equal(HttpStatusCode.OK,cleared.StatusCode);
+  list=await client.GetFromJsonAsync<BandProvider[]>(url);
+  Assert.Empty(Assert.Single(list!,x=>x.Codigo=="REN-01").Bandas);
+ }
+
  private static async Task Login(HttpClient client,string username,string password){var response=await client.PostAsJsonAsync("/api/auth/login",new{username,password});response.EnsureSuccessStatusCode();var login=await response.Content.ReadFromJsonAsync<LoginResponse>();client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",login!.AccessToken);}
  private sealed record LoginResponse(string AccessToken);
  private sealed record Provider(Guid Id,string Codigo,string Nombre,string Tipo);
+ private sealed record BandProvider(Guid Id,string Codigo,string Nombre,string Tipo,string[] Bandas);
 }

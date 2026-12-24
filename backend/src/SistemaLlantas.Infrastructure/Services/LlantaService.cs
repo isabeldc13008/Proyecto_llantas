@@ -38,7 +38,7 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
 
     public Task<LlantaResumenDto> CrearAsync(GuardarLlantaDto dto, string usuario, AlcanceCentros alcance, CancellationToken ct)
     {
-        if (dto.TipoLlantaId == Guid.Empty) throw new ValidacionException("El tipo de llanta es obligatorio.");
+        if (dto.TipoLlantaId == Guid.Empty) throw new ValidacionException("La aplicación es obligatoria.");
         return CrearInternaAsync(dto, dto.TipoLlantaId, null, 0, usuario, alcance, ct);
     }
 
@@ -49,28 +49,33 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
     private async Task<LlantaResumenDto> CrearInternaAsync(GuardarLlantaDto dto, Guid? tipoId, Guid? marcaReencaucheId, int numeroReencauches, string usuario, AlcanceCentros alcance, CancellationToken ct)
     {
         if (!alcance.Autoriza(dto.CentroId)) throw new UnauthorizedAccessException("El centro no está autorizado para el usuario.");
-        await ValidarAsync(dto, null, ct);
+        await ValidarAsync(dto, null, true, ct);
         if (numeroReencauches < 0 || (numeroReencauches > 0 && (!marcaReencaucheId.HasValue
             || !await db.Marcas.AnyAsync(m => m.Id == marcaReencaucheId && m.Activo, ct))))
             throw new ValidacionException("La llanta reencauchada requiere marca activa y vida válida.");
         var e = new Llanta("PENDIENTE", dto.Serial) { MarcaId = dto.MarcaId, ReferenciaId = dto.ReferenciaId, DimensionId = dto.DimensionId,
             TipoLlantaId = tipoId, MarcaReencaucheId = numeroReencauches > 0 ? marcaReencaucheId : null, NumeroReencauches = numeroReencauches,
-            EstadoLlantaId = dto.EstadoLlantaId, CentroId = dto.CentroId, UbicacionActual = dto.UbicacionActual.Trim(),
+            EstadoLlantaId = dto.EstadoLlantaId, CentroId = dto.CentroId, UbicacionActual = "Inventario",
             FechaCompra = dto.FechaCompra, Costo = dto.Costo, ProfundidadInicial = dto.ProfundidadInicial,
-            FechaIngreso = dto.FechaIngreso ?? DateOnly.FromDateTime(DateTime.UtcNow), Observaciones = dto.Observaciones?.Trim(), UsuarioCreacion = usuario };
-        db.Llantas.Add(e); await db.SaveChangesAsync(ct); return (await ObtenerAsync(e.Id, alcance, ct))!;
+            Observaciones = dto.Observaciones?.Trim(), UsuarioCreacion = usuario };
+        db.Llantas.Add(e);
+        if (await EsMontadaAsync(dto.EstadoLlantaId, ct)) await RegistrarMontajeInicialAsync(e, dto, usuario, ct);
+        // Un solo guardado: llanta, movimiento, asignación y posición quedan en la misma transacción.
+        await db.SaveChangesAsync(ct); return (await ObtenerAsync(e.Id, alcance, ct))!;
     }
 
     public async Task<LlantaResumenDto?> ActualizarAsync(Guid id, GuardarLlantaDto dto, string usuario, AlcanceCentros alcance, CancellationToken ct)
     {
-        if (dto.TipoLlantaId == Guid.Empty) throw new ValidacionException("El tipo de llanta es obligatorio.");
+        if (dto.TipoLlantaId == Guid.Empty) throw new ValidacionException("La aplicación es obligatoria.");
         if (!alcance.Autoriza(dto.CentroId)) throw new UnauthorizedAccessException("El centro no está autorizado para el usuario.");
         var e = await db.Llantas.SingleOrDefaultAsync(x => x.Id == id && (alcance.VerTodos || alcance.CentroIds.Contains(x.CentroId)), ct); if (e is null) return null;
         if(e.CentroId!=dto.CentroId) throw new ConflictoException("El centro de una llanta no se edita directamente. Use el comando transaccional de traslado.");
         if (!string.IsNullOrWhiteSpace(dto.RowVersion)) db.Entry(e).Property(x => x.RowVersion).OriginalValue = Convert.FromBase64String(dto.RowVersion);
-        await ValidarAsync(dto, id, ct); e.CambiarIdentificacion(e.Codigo, dto.Serial); e.MarcaId = dto.MarcaId; e.ReferenciaId = dto.ReferenciaId;
+        if (e.EstadoLlantaId != dto.EstadoLlantaId && (await EsMontadaAsync(e.EstadoLlantaId, ct) || await EsMontadaAsync(dto.EstadoLlantaId, ct)))
+            throw new ConflictoException("El montaje y desmontaje de una llanta se hacen desde Montajes, no al editarla.");
+        await ValidarAsync(dto, id, e.ReferenciaId != dto.ReferenciaId || e.TipoLlantaId != dto.TipoLlantaId, ct); e.CambiarIdentificacion(e.Codigo, dto.Serial); e.MarcaId = dto.MarcaId; e.ReferenciaId = dto.ReferenciaId;
         e.DimensionId = dto.DimensionId; e.TipoLlantaId = dto.TipoLlantaId; e.EstadoLlantaId = dto.EstadoLlantaId; e.CentroId = dto.CentroId;
-        e.UbicacionActual = dto.UbicacionActual.Trim(); e.FechaCompra = dto.FechaCompra; e.Costo = dto.Costo; e.ProfundidadInicial = dto.ProfundidadInicial;
+        if (!string.IsNullOrWhiteSpace(dto.UbicacionActual)) e.UbicacionActual = dto.UbicacionActual.Trim(); e.FechaCompra = dto.FechaCompra; e.Costo = dto.Costo; e.ProfundidadInicial = dto.ProfundidadInicial;
         e.FechaIngreso = dto.FechaIngreso ?? e.FechaIngreso; e.Observaciones = dto.Observaciones?.Trim(); e.FechaModificacion = DateTimeOffset.UtcNow; e.UsuarioModificacion = usuario;
         await db.SaveChangesAsync(ct); return await ObtenerAsync(id, alcance, ct);
     }
@@ -81,12 +86,48 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
         e.Activo = activo; e.FechaModificacion = DateTimeOffset.UtcNow; e.UsuarioModificacion = usuario; await db.SaveChangesAsync(ct); return true;
     }
 
-    private async Task ValidarAsync(GuardarLlantaDto d, Guid? id, CancellationToken ct)
+    private Task<bool> EsMontadaAsync(Guid estadoId, CancellationToken ct) =>
+        db.EstadosLlanta.IgnoreQueryFilters().AnyAsync(x => x.Id == estadoId && (x.Codigo == "MONTADA" || x.Codigo == "MON"), ct);
+
+    // Mismas reglas que la carga masiva con montaje, con kilometraje y fecha obligatorios.
+    private async Task RegistrarMontajeInicialAsync(Llanta llanta, GuardarLlantaDto dto, string usuario, CancellationToken ct)
+    {
+        if (dto.PosicionVehiculoId is not { } posicionId || dto.KilometrajeMontaje is not { } km || dto.FechaMontaje is not { } fecha)
+            throw new ValidacionException("Para una llanta montada indique vehículo, posición, kilometraje y fecha de montaje.");
+        if (km < 0 || decimal.Round(km, 2) != km) throw new ValidacionException("El kilometraje de montaje debe ser positivo, con máximo dos decimales.");
+        if (fecha > DateTimeOffset.UtcNow) throw new ValidacionException("La fecha de montaje no puede ser futura.");
+        var posicion = await db.PosicionesVehiculo.Include(x => x.EjeVehiculo).ThenInclude(x => x.Vehiculo)
+            .SingleOrDefaultAsync(x => x.Id == posicionId && x.Activo && x.EjeVehiculo.Activo && x.EjeVehiculo.Vehiculo.Activo, ct)
+            ?? throw new ValidacionException("La posición del vehículo no existe o está inactiva.");
+        var vehiculo = posicion.EjeVehiculo.Vehiculo;
+        if (!string.Equals(vehiculo.Estado, "Activo", StringComparison.OrdinalIgnoreCase)) throw new ValidacionException("El vehículo no está en estado Activo.");
+        if (vehiculo.CentroId != dto.CentroId) throw new ValidacionException("Vehículo y llanta deben pertenecer al mismo centro.");
+        if (posicion.LlantaActualId.HasValue || await db.AsignacionesLlantaPosicion.AnyAsync(x => x.PosicionVehiculoId == posicionId && x.EsActiva, ct))
+            throw new ConflictoException("La posición está ocupada.");
+        // Libre pero reservada por un montaje pendiente o programado: ocuparla dejaría ese trabajo sin poder ejecutarse.
+        if (await db.SolicitudesOperacion.AnyAsync(x => x.Activo && (x.Estado == EstadoSolicitudOperacion.PENDIENTE_APROBACION || x.Estado == EstadoSolicitudOperacion.APROBADO)
+                && (x.PosicionDestinoId == posicionId || x.PosicionDestinoDesplazadaId == posicionId), ct)
+            || await db.ActividadesProgramadas.AnyAsync(x => x.Activo && x.PosicionVehiculoId == posicionId && x.Estado != EstadoActividad.Cumplida && x.Estado != EstadoActividad.Cancelada, ct))
+            throw new ConflictoException("La posición está reservada por un montaje pendiente o programado.");
+
+        llanta.UbicacionActual = $"{vehiculo.Placa} / {posicion.Codigo}";
+        var movimiento = new Movimiento { Numero = "REG-" + Guid.NewGuid().ToString("N")[..26], Tipo = "REGISTRO_MONTAJE",
+            Motivo = "Registro de montaje declarado al crear la llanta", CentroId = llanta.CentroId, Usuario = usuario, UsuarioCreacion = usuario };
+        db.Movimientos.Add(movimiento);
+        db.MovimientosDetalle.Add(new() { MovimientoId = movimiento.Id, LlantaId = llanta.Id, PosicionDestinoId = posicion.Id, TipoDestino = TipoDestinoLlanta.Posicion, UsuarioCreacion = usuario });
+        db.AsignacionesLlantaPosicion.Add(new() { LlantaId = llanta.Id, PosicionVehiculoId = posicion.Id, MovimientoOrigenId = movimiento.Id, FechaInicio = fecha.ToUniversalTime(), KilometrajeMontaje = km, UsuarioCreacion = usuario });
+        posicion.LlantaActualId = llanta.Id; posicion.UsuarioModificacion = usuario; posicion.FechaModificacion = DateTimeOffset.UtcNow;
+    }
+
+    private async Task ValidarAsync(GuardarLlantaDto d, Guid? id, bool validarAplicacion, CancellationToken ct)
     {
         var serial = string.IsNullOrWhiteSpace(d.Serial) ? null : d.Serial.Trim().ToUpperInvariant();
         if (await db.Llantas.IgnoreQueryFilters().AnyAsync(x => x.Id != id && (serial != null && x.Serial == serial), ct)) throw new ConflictoException("Ya existe una llanta con el código o serial indicado.");
-        var referenciaValida = await db.Referencias.AnyAsync(x => x.Id == d.ReferenciaId && x.MarcaId == d.MarcaId, ct);
-        if (!referenciaValida) throw new ValidacionException("La referencia no pertenece a la marca seleccionada.");
+        var referencia = await db.Referencias.Where(x => x.Id == d.ReferenciaId && x.MarcaId == d.MarcaId)
+            .Select(x => new { x.TipoLlantaId }).SingleOrDefaultAsync(ct)
+            ?? throw new ValidacionException("La referencia no pertenece a la marca seleccionada.");
+        if (validarAplicacion && referencia.TipoLlantaId.HasValue && d.TipoLlantaId != Guid.Empty && d.TipoLlantaId != referencia.TipoLlantaId)
+            throw new ValidacionException("La aplicación no corresponde a la referencia seleccionada.");
     }
 
     private IQueryable<Llanta> Filtrar(ConsultaPaginada c, AlcanceCentros alcance)
@@ -129,7 +170,7 @@ public sealed class LlantaService(LlantasDbContext db) : ILlantaService
         db.InspeccionesDetalle.Where(d=>d.LlantaId==x.Id).OrderByDescending(d=>d.Inspeccion.FechaCreacion).Select(d=>new[]{d.ProfundidadExterior,d.ProfundidadCentro,d.ProfundidadInterior}.Min()).FirstOrDefault(),
         db.OrdenesServicioLlanta.Count(o=>o.LlantaId==x.Id&&o.Activo&&o.Tipo==TipoServicioLlanta.Reparacion),db.AsignacionesLlantaPosicion.Count(a=>a.LlantaId==x.Id&&a.Activo),
         db.AlertasInspeccion.Where(a=>a.LlantaId==x.Id&&a.Activo&&(a.Estado==EstadoAlerta.ABIERTA||a.Estado==EstadoAlerta.EN_PROCESO)).OrderByDescending(a=>a.Tipo.Contains("PROFUNDIDAD")).Select(a=>a.Tipo).FirstOrDefault()??db.OrdenesServicioLlanta.Where(o=>o.LlantaId==x.Id&&o.Activo&&o.Estado!="CERRADA"&&o.Estado!="DISPOSICION_FINAL"&&o.Estado!="RETORNADA_INVENTARIO").Select(o=>o.Tipo==TipoServicioLlanta.Reparacion?"Pendiente reparación":o.Tipo==TipoServicioLlanta.Reencauche?"Pendiente reencauche":"Atención requerida").FirstOrDefault()??"Normal",
-        x.Activo, Convert.ToBase64String(x.RowVersion)) { MarcaReencaucheId=x.MarcaReencaucheId, MarcaReencauche=x.MarcaReencauche == null ? null : x.MarcaReencauche.Nombre };
+        x.Activo, Convert.ToBase64String(x.RowVersion)) { FechaCompra=x.FechaCompra, Costo=x.Costo, Observaciones=x.Observaciones, MarcaReencaucheId=x.MarcaReencaucheId, MarcaReencauche=x.MarcaReencauche == null ? null : x.MarcaReencauche.Nombre, ReferenciaReencaucheId=x.ReferenciaReencaucheId, ReferenciaReencauche=x.ReferenciaReencauche == null ? null : x.ReferenciaReencauche.Nombre };
 
     private async Task<List<LlantaResumenDto>> ConKilometrajeActivo(IReadOnlyList<LlantaResumenDto> items,CancellationToken ct)
     {

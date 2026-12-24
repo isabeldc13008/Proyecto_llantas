@@ -231,6 +231,17 @@ export class MovementsPage implements OnInit {
   positionLabel(id: string) {
     return this.positions().find((p) => p.id === id)?.codigo ?? id;
   }
+  incomingTire(p: MountAssignment) {
+    return [p.codigo ?? p.llantaId, p.serial, p.marcaReferencia, p.dimension]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  /** Vacío si no hay retirada o la posición ya no tiene la llanta que se iba a retirar. */
+  outgoingTire(p: MountAssignment) {
+    const current = this.positions().find((x) => x.id === p.posicionId);
+    if (!p.llantaActualId || current?.llantaId !== p.llantaActualId) return '';
+    return [current.llantaCodigo, current.llantaSerial].filter(Boolean).join(' · ');
+  }
   mileageReady() {
     return (
       this.detail() !== null &&
@@ -859,7 +870,7 @@ export class MovementsPage implements OnInit {
     const done = rows
       .map(
         (p) =>
-          `${p.codigo ?? p.llantaId} en ${this.positionLabel(p.posicionId)}` +
+          `${p.codigo ?? p.llantaId}${p.serial ? ' · serial ' + p.serial : ''} en ${this.positionLabel(p.posicionId)}` +
           (p.llantaActualId
             ? ` (retirada a ${retirementLabel(this.retirementChanges[p.solicitudId!]?.tipo || (p.destinoRetirada ?? 'Inventario'))})`
             : ''),

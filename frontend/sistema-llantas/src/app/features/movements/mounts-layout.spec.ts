@@ -82,6 +82,24 @@ describe('Montajes: distribución y flujos conservados', () => {
     ).toContain('P2');
     fixture.destroy();
   });
+  it('fila 55: la placa sigue visible al escoger posiciones y confirmar', () => {
+    spyOn(MovementsPage.prototype, 'ngOnInit').and.resolveTo();
+    spyOn(MountWorkList.prototype, 'ngOnInit');
+    const fixture = TestBed.createComponent(MovementsPage);
+    const page = fixture.componentInstance;
+    page.acceptDetail({ ...vehicle, placa: 'XYZ987' });
+    const banner = () => fixture.nativeElement.querySelector('.vehicle-banner');
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/operaciones/llantas-disponibles').flush([]);
+    expect(banner()).toBeNull();
+    for (const stage of ['positions', 'confirm'] as const) {
+      page.stage = stage;
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      expect(banner().textContent).toContain('XYZ987');
+    }
+    fixture.destroy();
+  });
   it('carga la programación seleccionada y su vehículo sin ejecutar', async () => {
     const pending = c.openSchedule('a1');
     http
