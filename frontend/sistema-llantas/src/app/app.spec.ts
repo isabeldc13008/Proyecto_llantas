@@ -3,6 +3,8 @@ import { App } from './app';
 import { provideRouter } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 import { provideHttpClient } from '@angular/common/http';
+import { Location } from '@angular/common';
+import { Router } from '@angular/router';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -27,6 +29,20 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand')?.textContent).toContain('GLLD');
     expect(compiled.querySelector('.brand-logo')?.getAttribute('alt')).toBe('EDINSA');
+  });
+
+  it('Volver regresa a la pantalla anterior o al inicio si no hay una',()=>{
+    const app=TestBed.createComponent(App).componentInstance;
+    const location=TestBed.inject(Location);
+    const back=spyOn(location,'back');
+    const home=spyOn(TestBed.inject(Router),'navigateByUrl').and.resolveTo(true);
+    const state=spyOn(location,'getState').and.returnValue({navigationId:1});
+    app.goBack();
+    expect(home).toHaveBeenCalledWith('/');
+    expect(back).not.toHaveBeenCalled();
+    state.and.returnValue({navigationId:3});
+    app.goBack();
+    expect(back).toHaveBeenCalled();
   });
 
   it('recognizes explicit module and global-center permissions',()=>{

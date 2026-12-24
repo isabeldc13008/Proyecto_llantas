@@ -8,7 +8,7 @@ export interface PositionStatus {
 }
 export function validInspectionReading(d:PersistedReading,allowMissingRecommendation=false):boolean {
   return !!d.llantaId&&!!d.condicionId&&(allowMissingRecommendation||!!d.recomendacionId)&&
-    [d.exterior,d.centro,d.interior].every(x=>x!==null&&x!==undefined&&Number.isFinite(x)&&x>=0&&x<=15);
+    [d.exterior,d.centro,d.interior].every(x=>x!==null&&x!==undefined&&Number.isFinite(x)&&x>=0&&x<=25);
 }
 export function inspectionVisualStatus(s:PositionStatus|undefined, saved:boolean){
   if(s?.alerts.length)return 'active-alert' as const;

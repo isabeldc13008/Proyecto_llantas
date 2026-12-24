@@ -50,6 +50,6 @@ public sealed class InspectionRetreadReadTests
         var projection=(Expression<Func<Llanta,LlantaResumenDto>>)typeof(LlantaService)
             .GetMethod("Map",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(service,null)!;
         var sql=db.Llantas.Select(projection).ToQueryString();
-        Assert.Contains("GMarcaReencaucheId",sql);Assert.Contains("NNumeroReencauches",sql);
+        Assert.Contains("GMarcaReencaucheId",sql);Assert.Contains("GReferenciaReencaucheId",sql);Assert.Contains("NNumeroReencauches",sql);
     }
 }

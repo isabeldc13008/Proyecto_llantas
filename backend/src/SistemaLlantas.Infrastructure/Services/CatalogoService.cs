@@ -34,7 +34,7 @@ public sealed class CatalogoService(LlantasDbContext db) : ICatalogoService
             var totalReferencias = await referencias.CountAsync(ct);
             var referenciasItems = await referencias.OrderBy(x => x.Nombre)
                 .Skip((c.Pagina - 1) * c.Tamano).Take(c.Tamano)
-                .Select(x => new CatalogoDto(x.Id, x.Codigo, x.Nombre, x.Activo, x.MarcaId, x.Marca.Nombre))
+                .Select(x => new CatalogoDto(x.Id, x.Codigo, x.Nombre, x.Activo, x.MarcaId, x.Marca.Nombre, null, null, x.TipoLlantaId))
                 .ToListAsync(ct);
             return new(referenciasItems, c.Pagina, c.Tamano, totalReferencias);
         }
@@ -60,9 +60,10 @@ public sealed class CatalogoService(LlantasDbContext db) : ICatalogoService
         CatalogoBase e = tipo.ToLowerInvariant() switch { "marcas" => new Marca(), "referencias" => new Referencia { MarcaId = dto.PadreId ?? throw new ValidacionException("La marca es obligatoria.") },
             "dimensiones" => new Dimension(), "tipos-llanta" => new TipoLlanta(), "estados-llanta" => new EstadoLlanta(), "regionales" => new Regional(), "centros" => new Centro { Relevancia=dto.Relevancia, RegionalId = dto.PadreId ?? throw new ValidacionException("La regional es obligatoria.") }, _ => throw new ValidacionException("Tipo de catálogo no válido.") };
         if(e is Marca m) m.Abreviatura=await ValidarAbreviatura(dto.Abreviatura,null,ct);
+        if(e is Referencia nueva) nueva.TipoLlantaId=await ValidarAplicacion(dto.TipoLlantaId,null,ct);
         e.Codigo = codigo; e.Nombre = dto.Nombre.Trim(); e.UsuarioCreacion = usuario; db.Add(e); await db.SaveChangesAsync(ct);
         var regional=e is Centro?await db.Regionales.Where(x=>x.Id==dto.PadreId).Select(x=>x.Nombre).FirstOrDefaultAsync(ct):null;
-        return new(e.Id, e.Codigo, e.Nombre, e.Activo, dto.PadreId, regional,(e as Centro)?.Relevancia,(e as Marca)?.Abreviatura);
+        return new(e.Id, e.Codigo, e.Nombre, e.Activo, dto.PadreId, regional,(e as Centro)?.Relevancia,(e as Marca)?.Abreviatura,(e as Referencia)?.TipoLlantaId);
     }
 
     public async Task<CatalogoDto?> ActualizarAsync(string tipo, Guid id, GuardarCatalogoDto dto, string usuario, CancellationToken ct)
@@ -73,11 +74,15 @@ public sealed class CatalogoService(LlantasDbContext db) : ICatalogoService
         if (await set.IgnoreQueryFilters().AnyAsync(x => x.Id != id && x.Codigo == e.Codigo, ct)) throw new ConflictoException("Ya existe un registro con ese código.");
         if(e is Marca m) m.Abreviatura=await ValidarAbreviatura(dto.Abreviatura,m,ct);
         e.Nombre = dto.Nombre.Trim(); e.UsuarioModificacion = usuario; e.FechaModificacion = DateTimeOffset.UtcNow;
-        if (e is Referencia referencia) referencia.MarcaId = dto.PadreId ?? throw new ValidacionException("La marca es obligatoria.");
+        if (e is Referencia referencia)
+        {
+            referencia.MarcaId = dto.PadreId ?? throw new ValidacionException("La marca es obligatoria.");
+            referencia.TipoLlantaId = await ValidarAplicacion(dto.TipoLlantaId, referencia.TipoLlantaId, ct);
+        }
         if (e is Centro centro){centro.RegionalId = dto.PadreId ?? throw new ValidacionException("La regional es obligatoria.");centro.Relevancia=dto.Relevancia;}
         await db.SaveChangesAsync(ct);
         var padreNombre = e is Centro c ? await db.Regionales.Where(x => x.Id == c.RegionalId).Select(x => x.Nombre).SingleAsync(ct) : null;
-        return new(e.Id, e.Codigo, e.Nombre, e.Activo, dto.PadreId, padreNombre,(e as Centro)?.Relevancia,(e as Marca)?.Abreviatura);
+        return new(e.Id, e.Codigo, e.Nombre, e.Activo, dto.PadreId, padreNombre,(e as Centro)?.Relevancia,(e as Marca)?.Abreviatura,(e as Referencia)?.TipoLlantaId);
     }
 
     public async Task<bool> CambiarEstadoAsync(string tipo, Guid id, bool activo, string usuario, CancellationToken ct)
@@ -86,6 +91,12 @@ public sealed class CatalogoService(LlantasDbContext db) : ICatalogoService
         e.Activo = activo; e.UsuarioModificacion = usuario; e.FechaModificacion = DateTimeOffset.UtcNow; await db.SaveChangesAsync(ct); return true;
     }
 
+    private async Task<Guid?> ValidarAplicacion(Guid? value,Guid? actual,CancellationToken ct)
+    {
+        if(value.HasValue && value!=actual && !await db.TiposLlanta.AnyAsync(x=>x.Id==value && x.Activo,ct))
+            throw new ValidacionException("Selecciona una aplicación activa válida.");
+        return value;
+    }
     private async Task<string?> ValidarAbreviatura(string? value,Marca? existing,CancellationToken ct)
     {
         if(value is null && existing is not null)return existing.Abreviatura;

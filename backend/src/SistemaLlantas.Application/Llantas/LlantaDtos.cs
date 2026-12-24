@@ -9,8 +9,14 @@ public sealed record LlantaResumenDto(
     string? VehiculoActual, string? PosicionActual, DateTimeOffset? UltimaInspeccion,decimal? UltimaProfundidadMinima,int NumeroReparaciones,int NumeroMontajes,string Atencion,
     bool Activo, string RowVersion)
 {
+    // El formulario de edición los necesita para no borrarlos al guardar.
+    public DateOnly? FechaCompra { get; init; }
+    public decimal? Costo { get; init; }
+    public string? Observaciones { get; init; }
     public Guid? MarcaReencaucheId { get; init; }
     public string? MarcaReencauche { get; init; }
+    public Guid? ReferenciaReencaucheId { get; init; }
+    public string? ReferenciaReencauche { get; init; }
     // Motivo por el que una llanta que parece libre no está disponible para montaje.
     public string? Compromiso { get; init; }
     public bool EsReencauchada => NumeroReencauches > 0;
@@ -45,11 +51,16 @@ public sealed class GuardarLlantaDto
     [Required] public Guid TipoLlantaId { get; init; }
     [Required] public Guid EstadoLlantaId { get; init; }
     [Required] public Guid CentroId { get; init; }
-    [Required, StringLength(150)] public string UbicacionActual { get; init; } = string.Empty;
+    // Al crear se asigna sola ("Inventario" o "PLACA / posición"); al editar, vacía conserva la actual.
+    [StringLength(150)] public string? UbicacionActual { get; init; }
     public DateOnly? FechaCompra { get; init; }
     [Range(0, 999999999999.99)] public decimal? Costo { get; init; }
     [Range(0, 25)] public decimal? ProfundidadInicial { get; init; }
     public DateOnly? FechaIngreso { get; init; }
     [StringLength(1000)] public string? Observaciones { get; init; }
     public string? RowVersion { get; init; }
+    // Solo al crear una llanta en estado Montada.
+    public Guid? PosicionVehiculoId { get; init; }
+    [Range(0, 9999999999999999.99)] public decimal? KilometrajeMontaje { get; init; }
+    public DateTimeOffset? FechaMontaje { get; init; }
 }
