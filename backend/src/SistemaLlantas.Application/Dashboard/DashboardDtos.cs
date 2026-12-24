@@ -9,11 +9,9 @@ public sealed record DashboardFlotaDto(int VehiculosControlados,int VehiculosCom
 public sealed record DashboardDistribucionDto(int Montadas,int Disponibles,int Reparacion,int Reencauche,int Otros);
 public sealed record DashboardCentroDto(Guid Id,string Nombre,int Llantas,int Vehiculos,int AlertasCriticas,int InspeccionesVencidas,int Pendientes,string Estado);
 public sealed record DashboardProfundidadDto(string LlantaCodigo,string Placa,string Posicion,string Centro,decimal ProfundidadMinima,DateTimeOffset FechaInspeccion);
-public sealed record DashboardSinInspeccionDto(string NumeroInterno,string Placa,string Centro,DateTimeOffset? UltimaInspeccion);
-public sealed record DashboardMovimientoDto(string Numero,string Tipo,string Centro,DateTimeOffset Fecha,string? LlantaCodigo,int Llantas);
-public sealed record DashboardSemanaDto(int Inspecciones,int InspeccionesAnterior,int Movimientos,int MovimientosAnterior);
-public sealed record DashboardNovedadesDto(IReadOnlyList<DashboardProfundidadDto> MenorProfundidad,int VehiculosSinInspeccion,IReadOnlyList<DashboardSinInspeccionDto> SinInspeccion,DashboardSemanaDto Semana,IReadOnlyList<DashboardMovimientoDto> Movimientos);
-public sealed record DashboardResumenDto(DashboardMetricasDto Metrics,IReadOnlyList<DashboardAtencionDto> Attention,IReadOnlyList<DashboardHoyDto> Today,DashboardFlotaDto Fleet,DashboardDistribucionDto TireDistribution,IReadOnlyList<DashboardCentroDto> Centers,DashboardNovedadesDto Novedades);
+public sealed record DashboardPendientesDto(int PorAprobar,int AprobadasSinEjecutar);
+// Pendientes y MenorProfundidad llegan nulos si su consulta falla: el resto del tablero se muestra igual.
+public sealed record DashboardResumenDto(DashboardMetricasDto Metrics,IReadOnlyList<DashboardAtencionDto> Attention,IReadOnlyList<DashboardHoyDto> Today,DashboardFlotaDto Fleet,DashboardDistribucionDto TireDistribution,IReadOnlyList<DashboardCentroDto> Centers,DashboardPendientesDto? Pendientes,IReadOnlyList<DashboardProfundidadDto>? MenorProfundidad);
 
 public interface IDashboardService
 {
