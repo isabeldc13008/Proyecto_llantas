@@ -61,7 +61,7 @@ public class AutomaticCodesOfflineTests
     [Fact] public void TemplatesDoNotRequireGeneratedCodeAndMountAddsPosition()
     {
         Assert.DoesNotContain("CodigoLlanta",CargaMasivaController.InventarioColumns);
-        Assert.Contains("IdentificadorOriginal",CargaMasivaController.InventarioColumns);
+        Assert.DoesNotContain("IdentificadorOriginal",CargaMasivaController.InventarioColumns);
         Assert.Contains("Posicion",CargaMasivaController.MontajeColumns);
         Assert.Contains("FechaMontaje",CargaMasivaController.MontajeColumns);
         Assert.Contains("KilometrajeMontaje",CargaMasivaController.MontajeColumns);

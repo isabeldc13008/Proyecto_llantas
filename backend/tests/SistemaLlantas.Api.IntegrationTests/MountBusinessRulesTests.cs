@@ -75,20 +75,20 @@ public sealed partial class MountAuthorizationInspectionTests
             }
             user = tech.Username;
             var start=DateTimeOffset.UtcNow.AddDays(7);
-            var plan=await sp.GetRequiredService<IProgramacionService>().CrearAsync(new(){Tipo="Reemplazar llanta",CentroId=v.CentroId,VehiculoId=v.Id,TecnicoUsuarioId=tech.Id,Inicio=start,Fin=start.AddHours(1),Motivo="Reemplazo",Asignaciones=[new(p.Id,incoming.Id,old.Id)]},"planner",new(true,[]),Ct);
+            var plan=await sp.GetRequiredService<IProgramacionService>().CrearAsync(new(){Tipo="Reemplazar llanta",CentroId=v.CentroId,VehiculoId=v.Id,TecnicoUsuarioId=tech.Id,Inicio=start,Fin=start.AddHours(1),Motivo="Reemplazo",Asignaciones=[new(p.Id,incoming.Id,old.Id,DestinoRetirada:"Inventario")]},"planner",new(true,[]),Ct);
             activityId=plan.Id;requestId=await db.SolicitudesOperacion.Where(x=>x.ActividadProgramadaId==plan.Id).Select(x=>x.Id).SingleAsync();
-            await Operations(sp,db,v.CentroId,user).EjecutarTrabajo(plan.Id,new(1250),Ct);
+            var version=Convert.ToBase64String((await db.SolicitudesOperacion.AsNoTracking().SingleAsync(x=>x.Id==requestId)).RowVersion);await Operations(sp,db,v.CentroId,user).EjecutarTrabajo(plan.Id,new(1250,[new(requestId,version)]),Ct);
         }
         else if(historical)
         {
             var request=new SolicitudOperacion{Tipo="Cambio de juego",GrupoOperacionId=Guid.NewGuid(),CentroId=v.CentroId,LlantaId=incoming.Id,LlantaDesplazadaId=old.Id,PosicionDestinoId=p.Id,TipoDestino="Posicion",DestinoDesplazada="Inventario",KilometrajeVehiculo=1250,Motivo="Histórico de una fila",Solicitante=Technician,Estado=EstadoSolicitudOperacion.PENDIENTE_APROBACION};db.SolicitudesOperacion.Add(request);await db.SaveChangesAsync();requestId=request.Id;
-            await Operations(sp,db,v.CentroId,"qa-admin").Resolver(requestId,new(true,null),Ct);
+            await Aprobar(Operations(sp,db,v.CentroId,"qa-admin"),db,requestId);
         }
         else
         {
-            var dto=new CrearSolicitudOperacionDto{Tipo="Reemplazar llanta",VehiculoId=v.Id,Asignaciones=[new(p.Id,incoming.Id,old.Id)],Motivo="Cambio individual",KilometrajeVehiculo=1250};
+            var dto=new CrearSolicitudOperacionDto{Tipo="Reemplazar llanta",VehiculoId=v.Id,Asignaciones=[new(p.Id,incoming.Id,old.Id,DestinoRetirada:"Inventario")],Motivo="Cambio individual",KilometrajeVehiculo=1250};
             var request=Created(await Operations(sp,db,v.CentroId).Solicitar(dto,Ct));requestId=request.Id;Assert.Equal("PENDIENTE_APROBACION",request.Estado);Assert.Equal(old.Id,(await db.PosicionesVehiculo.AsNoTracking().SingleAsync(x=>x.Id==p.Id)).LlantaActualId);
-            await Operations(sp,db,v.CentroId,"qa-admin").Resolver(requestId,new(true,null),Ct);
+            await Aprobar(Operations(sp,db,v.CentroId,"qa-admin"),db,requestId);
         }
         db.ChangeTracker.Clear();Assert.Equal(incoming.Id,(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p.Id)).LlantaActualId);
         var closed=await db.AsignacionesLlantaPosicion.SingleAsync(x=>x.LlantaId==old.Id);Assert.False(closed.EsActiva);Assert.Equal(250,closed.KilometrajeRecorrido);

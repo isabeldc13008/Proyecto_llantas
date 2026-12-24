@@ -67,7 +67,7 @@ public interface IOperacionService
     Task<ActividadDto> EjecutarReparacionAsync(Guid id,EjecutarActividadDto dto,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<MovimientoDto> MontarEnInspeccionAsync(EjecutarMovimientoDto dto, Guid inspeccionId, string usuario, AlcanceCentros alcance, CancellationToken ct);
     Task ValidarDestinosMontajeAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> rows,AlcanceCentros scope,CancellationToken ct);
-    Task ValidarAsignacionesAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> asignaciones,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null);
+    Task ValidarAsignacionesAsync(Guid vehiculoId,IReadOnlyList<AsignacionMontajeDto> asignaciones,AlcanceCentros alcance,Guid? grupoExcluir,CancellationToken ct,Guid? solicitudExcluir=null,Guid? actividadExcluir=null,bool permitirT1=false);
     Task CambiarDestinosEjecucionAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> rows,IReadOnlyList<VersionPosicion> cambios,string usuario,CancellationToken ct);
     Task EjecutarReemplazosAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> solicitudes,decimal kilometraje,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task ValidarMontajeAsync(Guid llantaId, Guid posicionId, decimal? kilometraje, AlcanceCentros alcance, CancellationToken ct);

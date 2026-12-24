@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
+﻿using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,9 +48,10 @@ public sealed partial class MountAuthorizationInspectionTests
     {
         _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);
         await sp.GetRequiredService<IOperacionService>().MoverAsync(new(){LlantaId=t.Id,PosicionDestinoId=p.Id,TipoDestino="Posicion",Motivo="Montar QA",KilometrajeVehiculo=1000},"qa",new(true,[]),Ct);
-        var controller=Servicios(sp,db,v.CentroId);var orden=OrdenCreada(await controller.Crear(new("DisposicionFinal",t.Id,null,null,"Evaluar",null),Ct));
-        var error=await Assert.ThrowsAsync<ConflictoException>(()=>controller.EvaluarDisposicion(orden.Id,new(true,"Reutilizable"),Ct));Assert.Contains("desmontarse",error.Message);
-        db.ChangeTracker.Clear();Assert.Equal("PENDIENTE_EVALUACION_TECNICA",(await db.OrdenesServicioLlanta.SingleAsync(x=>x.Id==orden.Id)).Estado);Assert.True(await db.AsignacionesLlantaPosicion.AnyAsync(x=>x.LlantaId==t.Id&&x.EsActiva));Assert.Equal(t.Id,(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p.Id)).LlantaActualId);
+        var controller=Servicios(sp,db,v.CentroId);
+        // La llanta montada ya no es elegible: se rechaza al crear la orden, antes de cualquier evaluación.
+        await Assert.ThrowsAsync<ConflictoException>(()=>controller.Crear(new("DisposicionFinal",t.Id,null,null,"Evaluar",null),Ct));
+        db.ChangeTracker.Clear();Assert.False(await db.OrdenesServicioLlanta.AnyAsync(x=>x.LlantaId==t.Id));Assert.True(await db.AsignacionesLlantaPosicion.AnyAsync(x=>x.LlantaId==t.Id&&x.EsActiva));Assert.Equal(t.Id,(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p.Id)).LlantaActualId);
     }
 
     [Fact]public async Task Disposicion_NoEvaluaOrdenDeReparacion()

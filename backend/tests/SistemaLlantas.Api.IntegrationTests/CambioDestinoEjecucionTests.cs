@@ -130,7 +130,6 @@ public sealed class CambioDestinoEjecucionTests(TestApplicationFactory factory) 
     {
         var e = await Preparar();
         var tecnico = await Sesion("tecnico-pruebas", "Pruebas-Locales-2026!");
-        var admin = await Sesion("administrador", "admin123");
         Guid segundaPosicion, segundaNueva, segundaSaliente;
         using (var scope = factory.Services.CreateScope())
         {
@@ -164,8 +163,7 @@ public sealed class CambioDestinoEjecucionTests(TestApplicationFactory factory) 
             }
         }), HttpStatusCode.Created);
         foreach (var fila in (await Filas()).Filas)
-            await Json(await admin.PostAsJsonAsync($"/api/operaciones/solicitudes/{fila.GetProperty("id").GetGuid()}/decision-posicion",
-                new { accion = "APROBAR", rowVersion = fila.GetProperty("rowVersion").GetString() }), HttpStatusCode.OK);
+            await AprobadaSinEjecutar(fila.GetProperty("id").GetGuid());
         var (id, aprobadas) = await Filas();
         object Fila(Guid llanta, object destino)
         {
@@ -188,6 +186,15 @@ public sealed class CambioDestinoEjecucionTests(TestApplicationFactory factory) 
             var trabajo = Assert.Single(trabajos.EnumerateArray(), t => t.GetProperty("posiciones").EnumerateArray().Any(p => p.GetProperty("llantaId").GetGuid() == e.NuevaId));
             return (trabajo.GetProperty("id").GetGuid(), trabajo.GetProperty("posiciones").EnumerateArray().ToList());
         }
+    }
+
+    /// <summary>Solicitud no programada aprobada antes de que aprobar aplicara el cambio.</summary>
+    private async Task AprobadaSinEjecutar(Guid solicitudId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        (await db.SolicitudesOperacion.SingleAsync(x => x.Id == solicitudId)).Estado = EstadoSolicitudOperacion.APROBADO;
+        await db.SaveChangesAsync();
     }
 
     private async Task<string> Intervenciones(Guid llantaId)
@@ -245,8 +252,7 @@ public sealed class CambioDestinoEjecucionTests(TestApplicationFactory factory) 
             tipo = "Reemplazar llanta", vehiculoId = e.VehiculoId, asignaciones, motivo = "Reemplazo no programado", kilometrajeVehiculo = 0
         }), HttpStatusCode.Created);
         var (_, pendiente) = await DelTecnico();
-        await Json(await admin.PostAsJsonAsync($"/api/operaciones/solicitudes/{pendiente.GetProperty("id").GetGuid()}/decision-posicion",
-            new { accion = "APROBAR", rowVersion = pendiente.GetProperty("rowVersion").GetString() }), HttpStatusCode.OK);
+        await AprobadaSinEjecutar(pendiente.GetProperty("id").GetGuid());
         var (id, aprobada) = await DelTecnico();
         return new($"/api/operaciones/trabajos-montaje/{id}/ejecutar", aprobada.GetProperty("id").GetGuid(), aprobada.GetProperty("rowVersion").GetString()!);
 

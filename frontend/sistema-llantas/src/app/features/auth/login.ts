@@ -1,4 +1,4 @@
-import { Component, inject, effect } from '@angular/core';
+import { Component, inject, effect, isDevMode } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -12,6 +12,17 @@ export class Login {
   readonly auth = inject(AuthService);
   private router = inject(Router);
   busy = false;
+  // Solo en desarrollo y con Entra apagado en el backend: una compilación publicada nunca lo muestra.
+  localAccess() {
+    return isDevMode() && !this.auth.entra.enabled();
+  }
+  async loginLocal(event: Event, username: string, password: string) {
+    event.preventDefault();
+    if (!username.trim() || !password || this.busy) return;
+    this.busy = true;
+    if (await this.auth.login(username.trim(), password)) await this.router.navigateByUrl('/');
+    this.busy = false;
+  }
   constructor() {
     effect(() => {
       if (this.auth.entra.authenticated() && !this.auth.isLoggedIn() && !this.busy)

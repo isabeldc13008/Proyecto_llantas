@@ -40,6 +40,7 @@ public sealed partial class OperacionService
  private async Task<string> DescribirDestino(DestinoRetirada d,CancellationToken ct)=>d.Tipo switch
  {
   "Reparacion"=>"Reparación",
+  "Disposicion"=>"Disposición final (opcionada)",
   "Posicion"=>"Posición "+await db.PosicionesVehiculo.Where(p=>p.Id==d.PosicionId).Select(p=>p.Codigo).FirstOrDefaultAsync(ct),
   "Traslado"=>"Traslado a "+await db.Centros.Where(c=>c.Id==d.CentroId).Select(c=>c.Nombre).FirstOrDefaultAsync(ct),
   _=>d.Tipo
@@ -61,6 +62,10 @@ public sealed partial class OperacionService
    }
    db.OrdenesServicioLlanta.Add(new(){Tipo=d.Tipo=="Reparacion"?TipoServicioLlanta.Reparacion:TipoServicioLlanta.Reencauche,Estado=d.Tipo=="Reparacion"?"OPCIONADA":eligible?"PENDIENTE_APROBACION":"NO_ELEGIBLE",LlantaId=old.Id,CentroOrigenId=s.CentroId,Motivo=s.Motivo,Observaciones=movement.Observaciones,Elegible=eligible,CriterioElegibilidad=criterion,Solicitante=s.Solicitante,UsuarioOpciona=user,OrigenTipo="MONTAJE",OrigenEntidadId=movement.Id,PosicionOrigenId=s.PosicionDestinoId,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user});
    old.UbicacionActual=$"Inventario / pendiente {d.Tipo}";
+  }else if(d.Tipo=="Disposicion"){
+   // Solo opciona: la disposición sigue exigiendo evaluación técnica y aprobación en su módulo.
+   db.OrdenesServicioLlanta.Add(new(){Tipo=TipoServicioLlanta.DisposicionFinal,Estado="PENDIENTE_EVALUACION_TECNICA",LlantaId=old.Id,CentroOrigenId=s.CentroId,Motivo=s.Motivo,Observaciones=movement.Observaciones,Elegible=true,Solicitante=s.Solicitante,UsuarioOpciona=user,OrigenTipo="MONTAJE",OrigenEntidadId=movement.Id,PosicionOrigenId=s.PosicionDestinoId,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user});
+   old.UbicacionActual="Inventario / pendiente evaluación de disposición";
   }else if(d.Tipo=="Traslado"){
    // The specialized transfer approval and reception remain mandatory.
    db.SolicitudesOperacion.Add(new(){Tipo="Traslado",TipoDestino="Traslado",Estado=EstadoSolicitudOperacion.PENDIENTE_APROBACION,CentroId=s.CentroId,CentroDestinoId=d.CentroId,LlantaId=old.Id,Motivo=s.Motivo,Observaciones=movement.Observaciones,HistorialRevisionJson=System.Text.Json.JsonSerializer.Serialize(new{OrigenMontaje=s.Id,MovimientoId=movement.Id}),Solicitante=s.Solicitante,UsuarioCreacion=user});

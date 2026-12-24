@@ -20,7 +20,7 @@ public sealed partial class OperacionesController
   var a=User.AlcanceCentros();Guid first=Guid.Empty;
   await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>{
    db.ChangeTracker.Clear();first=Guid.Empty;await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
-   await service.ValidarAsignacionesAsync(dto.VehiculoId??Guid.Empty,dto.Asignaciones!,a,null,ct);
+   await service.ValidarAsignacionesAsync(dto.VehiculoId??Guid.Empty,dto.Asignaciones!,a,null,ct,permitirT1:true);
    var vehicle=await db.Vehiculos.SingleOrDefaultAsync(v=>v.Id==dto.VehiculoId,ct)??throw new ConflictoException("El vehículo ya no está disponible. Actualiza la solicitud.");
    var positions=dto.Asignaciones!.Select(f=>f.PosicionId).ToArray();var outgoing=await db.AsignacionesLlantaPosicion.Where(x=>x.EsActiva&&positions.Contains(x.PosicionVehiculoId)).Select(x=>new SalidaKilometraje(x.Llanta.Codigo,x.PosicionVehiculo.Codigo,x.KilometrajeMontaje)).ToListAsync(ct);
    KilometrajeOperacion.Validar(dto.KilometrajeVehiculo,vehicle.Kilometraje,outgoing);

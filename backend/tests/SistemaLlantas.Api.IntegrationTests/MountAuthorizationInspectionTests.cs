@@ -48,21 +48,21 @@ public sealed partial class MountAuthorizationInspectionTests(TestApplicationFac
   _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);
   var request=Created(await Operations(sp,db,v.CentroId).Solicitar(Request(t,p),Ct));Assert.Equal("PENDIENTE_APROBACION",request.Estado);Assert.False(await db.AsignacionesLlantaPosicion.AnyAsync(x=>x.LlantaId==t.Id));
   var approver=Operations(sp,db,v.CentroId,"qa-admin");var pending=Assert.IsType<OkObjectResult>(await approver.Autorizaciones(null,null,null,null,null,null,null,1,Ct));Assert.Contains(request.Id.ToString(),JsonSerializer.Serialize(pending.Value));
-  await Assert.ThrowsAsync<ValidacionException>(()=>approver.Resolver(request.Id,new(false,""),Ct));
-  var rejected=await approver.Resolver(request.Id,new(false,"Rechazo QA"),Ct);Assert.Equal("RECHAZADO",rejected.Estado);Assert.Equal("qa-admin",rejected.Aprobador);
+  await Assert.ThrowsAsync<ValidacionException>(()=>Decidir(approver,db,request.Id,"DEVOLVER",""));
+  await Decidir(approver,db,request.Id,"DEVOLVER","Rechazo QA");var rejected=await db.SolicitudesOperacion.AsNoTracking().SingleAsync(x=>x.Id==request.Id);Assert.Equal(EstadoSolicitudOperacion.DEVUELTO,rejected.Estado);Assert.Equal("qa-admin",rejected.Aprobador);
   Assert.False(await db.Movimientos.AnyAsync(x=>x.Detalles.Any(d=>d.LlantaId==t.Id)));Assert.Null((await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p.Id)).LlantaActualId);Assert.Equal(t.EstadoLlantaId,(await db.Llantas.AsNoTracking().SingleAsync(x=>x.Id==t.Id)).EstadoLlantaId);
  }
  [Theory][InlineData("ADMINISTRADOR")][InlineData("SUPERVISOR_ADMINISTRADOR")]
  public async Task Aprobar_CreaAsignacionYMovimiento(string role)
  {
   _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);var request=Created(await Operations(sp,db,v.CentroId).Solicitar(Request(t,p),Ct));
-  var approver=Operations(sp,db,v.CentroId,"qa-admin");approver.ControllerContext=Context("qa-admin",role,v.CentroId);Assert.Equal("EJECUTADO",(await approver.Resolver(request.Id,new(true,null),Ct)).Estado);
+  var approver=Operations(sp,db,v.CentroId,"qa-admin");approver.ControllerContext=Context("qa-admin",role,v.CentroId);await Aprobar(approver,db,request.Id);db.ChangeTracker.Clear();
   var assignment=await db.AsignacionesLlantaPosicion.SingleAsync(x=>x.LlantaId==t.Id&&x.EsActiva);Assert.Equal(p.Id,assignment.PosicionVehiculoId);Assert.Equal(1000,assignment.KilometrajeMontaje);Assert.True(await db.Movimientos.AnyAsync(x=>x.Id==assignment.MovimientoOrigenId));
  }
  [Fact]public async Task Propia_RequierePermisoExplicito()
  {
-  _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);var controller=Operations(sp,db,v.CentroId);var request=Created(await controller.Solicitar(Request(t,p),Ct));await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>controller.Resolver(request.Id,new(true,null),Ct));
-  var explicitPermission=Operations(sp,db,v.CentroId,Technician,true);Assert.Equal("EJECUTADO",(await explicitPermission.Resolver(request.Id,new(true,null),Ct)).Estado);
+  _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);var controller=Operations(sp,db,v.CentroId);var request=Created(await controller.Solicitar(Request(t,p),Ct));await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>Aprobar(controller,db,request.Id));
+  var explicitPermission=Operations(sp,db,v.CentroId,Technician,true);await Aprobar(explicitPermission,db,request.Id);Assert.Equal(EstadoSolicitudOperacion.EJECUTADO,(await db.SolicitudesOperacion.AsNoTracking().SingleAsync(x=>x.Id==request.Id)).Estado);
  }
  [Fact]public async Task ProgramacionValida_EjecutaSinSegundaAutorizacion_YNoSeReutiliza()
  {
@@ -102,7 +102,7 @@ public sealed partial class MountAuthorizationInspectionTests(TestApplicationFac
    await db.SaveChangesAsync();
    Assert.True(await db.AsignacionesLlantaPosicion.AnyAsync(x => x.LlantaId == t.Id && x.EsActiva));
   }
-  await Assert.ThrowsAsync<ConflictoException>(()=>Operations(sp,db,v.CentroId,"qa-admin").Resolver(request.Id,new(true,null),Ct));db.ChangeTracker.Clear();Assert.Equal(EstadoSolicitudOperacion.PENDIENTE_APROBACION,(await db.SolicitudesOperacion.SingleAsync(x=>x.Id==request.Id)).Estado);
+  await Assert.ThrowsAsync<ConflictoException>(()=>Aprobar(Operations(sp,db,v.CentroId,"qa-admin"),db,request.Id));db.ChangeTracker.Clear();Assert.Equal(EstadoSolicitudOperacion.PENDIENTE_APROBACION,(await db.SolicitudesOperacion.SingleAsync(x=>x.Id==request.Id)).Estado);
  }
  [Theory][InlineData(false)][InlineData(true)]public async Task Inspeccion_AsignaLlantaGlobal_TrasladaYRegistraMontaje(bool otherCenter)
  {
@@ -147,15 +147,15 @@ public sealed partial class MountAuthorizationInspectionTests(TestApplicationFac
  [Fact]public async Task SolicitudProcesada_DevuelveConflictoExplicito()
  {
   _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);var request=Created(await Operations(sp,db,v.CentroId).Solicitar(Request(t,p),Ct));var approver=Operations(sp,db,v.CentroId,"qa-admin");
-  Assert.Equal("EJECUTADO",(await approver.Resolver(request.Id,new(true,null),Ct)).Estado);
-  var error=await Assert.ThrowsAsync<ConflictoException>(()=>approver.Resolver(request.Id,new(true,null),Ct));Assert.Contains("ya fue procesada",error.Message);
+  await Aprobar(approver,db,request.Id);
+  var error=await Assert.ThrowsAsync<ConflictoException>(()=>Aprobar(approver,db,request.Id));Assert.Contains("no está pendiente",error.Message);
  }
  [Fact]public async Task RechazoConLlantaInactiva_DevuelveSolicitudSinFiltroGlobal()
  {
   _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,p)=await Setup(db);var request=Created(await Operations(sp,db,v.CentroId).Solicitar(Request(t,p),Ct));
   var tire=await db.Llantas.SingleAsync(x=>x.Id==t.Id);tire.Activo=false;await db.SaveChangesAsync();var approver=Operations(sp,db,v.CentroId,"qa-admin");
-  await Assert.ThrowsAsync<ConflictoException>(()=>approver.Resolver(request.Id,new(true,null),Ct));
-  Assert.Equal("RECHAZADO",(await approver.Resolver(request.Id,new(false,"Llanta inactiva"),Ct)).Estado);
+  await Assert.ThrowsAsync<ConflictoException>(()=>Aprobar(approver,db,request.Id));db.ChangeTracker.Clear();
+  await Decidir(approver,db,request.Id,"DEVOLVER","Llanta inactiva");Assert.Equal(EstadoSolicitudOperacion.DEVUELTO,(await db.SolicitudesOperacion.AsNoTracking().SingleAsync(x=>x.Id==request.Id)).Estado);
  }
  [Fact]public async Task Tecnico_NoVeCreaNiContinuaFueraDeSuCentro()
  {
@@ -164,7 +164,9 @@ public sealed partial class MountAuthorizationInspectionTests(TestApplicationFac
   Assert.DoesNotContain(await denied.Vehiculos(v.Placa,Ct),x=>x.Id==v.Id);
   await Assert.ThrowsAsync<KeyNotFoundException>(()=>denied.Crear(new(){VehiculoId=v.Id,Kilometraje=1000},Ct));
   var allowed=Inspections(sp,db,center:v.CentroId);var created=Assert.IsType<InspeccionDto>(Assert.IsType<CreatedAtActionResult>((await allowed.Crear(new(){VehiculoId=v.Id,Kilometraje=1000},Ct)).Result).Value);
-  await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>denied.Detalle(created.Id,p.Id,new(){ProfundidadExterior=10},Ct));
+  // La inspección es de quien la inició: otro técnico del mismo centro "denied" no puede continuarla.
+   denied=Inspections(sp,db,"qa-otro-tecnico",center:t.CentroId);
+   await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>denied.Detalle(created.Id,p.Id,new(){ProfundidadExterior=10},Ct));
   await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>denied.Finalizar(created.Id,Ct));
   await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>denied.BuscarLlanta(t.Codigo,Ct,created.Id));
  }
@@ -182,8 +184,8 @@ public sealed partial class MountAuthorizationInspectionTests(TestApplicationFac
   var body=new CrearSolicitudOperacionDto{Tipo="Montaje",LlantaId=t.Id,PosicionDestinoId=p.Id,TipoDestino="Posicion",Motivo="Prueba odómetro",KilometrajeVehiculo=km,ActividadProgramadaId=activityId};
   var controller=Operations(sp,db,v.CentroId);
   if(km<100000){await Assert.ThrowsAsync<ValidacionException>(()=>controller.Solicitar(body,Ct));db.ChangeTracker.Clear();Assert.Null((await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p.Id)).LlantaActualId);Assert.Equal(100000,(await db.Vehiculos.SingleAsync(x=>x.Id==v.Id)).Kilometraje);Assert.False(await db.Movimientos.AnyAsync(m=>m.Detalles.Any(d=>d.LlantaId==t.Id)));return;}
-  var result=Created(await controller.Solicitar(body,Ct));if(!programmed)result=await Operations(sp,db,v.CentroId,"qa-admin").Resolver(result.Id,new(true,null),Ct);
-  db.ChangeTracker.Clear();Assert.Equal("EJECUTADO",result.Estado);var tire=await db.Llantas.Include(x=>x.EstadoLlanta).SingleAsync(x=>x.Id==t.Id);Assert.Contains(tire.EstadoLlanta.Codigo,new[]{"MONTADA","MON"});Assert.Contains(p.Codigo,tire.UbicacionActual);
+  var result=Created(await controller.Solicitar(body,Ct));if(!programmed){await Aprobar(Operations(sp,db,v.CentroId,"qa-admin"),db,result.Id);}
+  db.ChangeTracker.Clear();if(programmed)Assert.Equal("EJECUTADO",result.Estado);else Assert.Equal(EstadoSolicitudOperacion.EJECUTADO,(await db.SolicitudesOperacion.AsNoTracking().SingleAsync(x=>x.Id==result.Id)).Estado);var tire=await db.Llantas.Include(x=>x.EstadoLlanta).SingleAsync(x=>x.Id==t.Id);Assert.Contains(tire.EstadoLlanta.Codigo,new[]{"MONTADA","MON"});Assert.Contains(p.Codigo,tire.UbicacionActual);
   Assert.Equal(t.Id,(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p.Id)).LlantaActualId);Assert.Equal(km,(await db.Vehiculos.SingleAsync(x=>x.Id==v.Id)).Kilometraje);
   var active=Assert.Single(await db.AsignacionesLlantaPosicion.Where(x=>x.EsActiva&&x.PosicionVehiculoId==p.Id).ToListAsync());Assert.Equal(t.Id,active.LlantaId);Assert.Equal(km,active.KilometrajeMontaje);Assert.True(await db.Movimientos.AnyAsync(m=>m.Id==active.MovimientoOrigenId));Assert.Equal(active.MovimientoOrigenId,(await db.SolicitudesOperacion.SingleAsync(x=>x.Id==result.Id)).MovimientoEjecutadoId);
  }
@@ -200,7 +202,7 @@ public sealed partial class MountAuthorizationInspectionTests(TestApplicationFac
   var p2=new PosicionVehiculo{Codigo="P2",Lado="Derecha",Ubicacion="Externa",Orden=2,EjeVehiculoId=p1.EjeVehiculoId};db.PosicionesVehiculo.Add(p2);await db.SaveChangesAsync();
   var request=Created(await Operations(sp,db,v.CentroId).Solicitar(new(){Tipo="Cambio de juego",VehiculoId=v.Id,Asignaciones=[new(p1.Id,t1.Id,null),new(p2.Id,t2.Id,null)],Motivo="Montaje conjunto",KilometrajeVehiculo=105000},Ct));
   Assert.Equal("PENDIENTE_APROBACION",request.Estado);var group=await db.SolicitudesOperacion.Where(s=>s.Id==request.Id).Select(s=>s.GrupoOperacionId).SingleAsync();Assert.NotNull(group);
-  await Operations(sp,db,v.CentroId,"qa-admin").Resolver(request.Id,new(true,null),Ct);db.ChangeTracker.Clear();
+  var reviewer=Operations(sp,db,v.CentroId,"qa-admin");foreach(var id in await db.SolicitudesOperacion.Where(s=>s.GrupoOperacionId==group).Select(s=>s.Id).ToListAsync())await Aprobar(reviewer,db,id);db.ChangeTracker.Clear();
   var requests=await db.SolicitudesOperacion.Where(s=>s.GrupoOperacionId==group).ToListAsync();Assert.Equal(2,requests.Count);Assert.All(requests,s=>Assert.Equal(EstadoSolicitudOperacion.EJECUTADO,s.Estado));
   Assert.Equal(105000,(await db.Vehiculos.SingleAsync(x=>x.Id==v.Id)).Kilometraje);Assert.Equal(t1.Id,(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p1.Id)).LlantaActualId);Assert.Equal(t2.Id,(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==p2.Id)).LlantaActualId);
   Assert.Equal(2,await db.AsignacionesLlantaPosicion.CountAsync(a=>a.EsActiva&&(a.PosicionVehiculoId==p1.Id||a.PosicionVehiculoId==p2.Id)));Assert.All(requests,s=>Assert.NotNull(s.MovimientoEjecutadoId));

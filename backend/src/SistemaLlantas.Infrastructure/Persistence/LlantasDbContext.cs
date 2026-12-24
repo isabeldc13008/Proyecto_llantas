@@ -103,17 +103,29 @@ public sealed class LlantasDbContext(DbContextOptions<LlantasDbContext> options)
         try { await SistemaLlantas.Infrastructure.Services.CodigosAutomaticos.Preparar(this,cancellationToken); }
         catch(ArgumentException ex) { throw new SistemaLlantas.Application.Common.ValidacionException(ex.Message); }
         await SistemaLlantas.Infrastructure.Services.ReglaLlantaTerminal.ValidarCambiosAsync(this,cancellationToken);
+        ExigirFechaInicioDeAsignacion();
         var cambios = ChangeTracker.Entries<EntidadAuditable>()
-            .Where(x => x.State is EntityState.Added or EntityState.Modified)
+            .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Select(x => new Auditoria
             {
-                Usuario = x.State == EntityState.Added ? x.Entity.UsuarioCreacion : x.Entity.UsuarioModificacion ?? "sistema",
+                // En un borrado el contexto no conoce al actor: no se atribuye al último que modificó.
+                Usuario = x.State == EntityState.Added ? x.Entity.UsuarioCreacion : x.State == EntityState.Deleted ? "no identificado" : x.Entity.UsuarioModificacion ?? "sistema",
                 Accion = x.State.ToString(), Entidad = x.Metadata.ClrType.Name, Identificador = x.Entity.Id.ToString(),
-                ValoresAnteriores = x.State == EntityState.Modified ? JsonSerializer.Serialize(x.OriginalValues.Properties.ToDictionary(p => p.Name, p => EsSensible(p.Name) ? "***" : x.OriginalValues[p])) : null,
-                ValoresNuevos = JsonSerializer.Serialize(x.CurrentValues.Properties.ToDictionary(p => p.Name, p => EsSensible(p.Name) ? "***" : x.CurrentValues[p]))
+                ValoresAnteriores = x.State != EntityState.Added ? JsonSerializer.Serialize(x.OriginalValues.Properties.ToDictionary(p => p.Name, p => EsSensible(p.Name) ? "***" : x.OriginalValues[p])) : null,
+                ValoresNuevos = x.State == EntityState.Deleted ? null : JsonSerializer.Serialize(x.CurrentValues.Properties.ToDictionary(p => p.Name, p => EsSensible(p.Name) ? "***" : x.CurrentValues[p]))
             }).ToList();
         Auditorias.AddRange(cambios);
         return await base.SaveChangesAsync(!deferAccept,cancellationToken);
+    }
+
+    // Ninguna asignación nueva puede quedar sin fecha de inicio, ni perderla. Las filas heredadas sin fecha
+    // siguen pudiendo cerrarse; la columna NOT NULL está pendiente de autorización (ver docs/seguridad/04).
+    private void ExigirFechaInicioDeAsignacion()
+    {
+        foreach (var x in ChangeTracker.Entries<AsignacionLlantaPosicion>())
+            if (x.Entity.FechaInicio is null && (x.State == EntityState.Added
+                    || (x.State == EntityState.Modified && x.Property(a => a.FechaInicio).OriginalValue is not null)))
+                throw new SistemaLlantas.Application.Common.ValidacionException("La fecha de inicio de la asignación de la llanta es obligatoria.");
     }
 
     private static bool EsSensible(string nombre) => nombre.Contains("password", StringComparison.OrdinalIgnoreCase) || nombre.Contains("token", StringComparison.OrdinalIgnoreCase);

@@ -18,7 +18,7 @@ public static class RevisionPosicionMontaje
  public static void ValidarDestino(DestinoRetirada? d,bool ocupada)
  {
   if(!ocupada){if(d is not null&&(d.Tipo!="Inventario"||d.PosicionId.HasValue||d.CentroId.HasValue))throw new ValidacionException("Una posición libre no tiene llanta retirada.");return;}
-  if(d is null||d.Tipo is not ("Inventario" or "Reparacion" or "Reencauche" or "Posicion" or "Traslado"))throw new ValidacionException("Selecciona un destino permitido para la llanta retirada.");
+  if(d is null||d.Tipo is not ("Inventario" or "Reparacion" or "Reencauche" or "Posicion" or "Traslado" or "Disposicion"))throw new ValidacionException("Selecciona un destino permitido para la llanta retirada.");
   if((d.Tipo=="Posicion")!=d.PosicionId.HasValue||(d.Tipo=="Traslado")!=d.CentroId.HasValue||d.PosicionId==Guid.Empty||d.CentroId==Guid.Empty)throw new ValidacionException("El destino requiere únicamente su posición o centro correspondiente.");
  }
  public const string CambioDestinoEjecucion="CAMBIO_DESTINO_EJECUCION";

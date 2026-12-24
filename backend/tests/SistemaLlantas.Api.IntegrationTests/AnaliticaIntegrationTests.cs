@@ -22,7 +22,7 @@ public sealed class AnaliticaIntegrationTests(TestApplicationFactory factory) : 
             var center = position.EjeVehiculo.Vehiculo.CentroId;var other = await db.Centros.FirstAsync(x => x.Id != center);
             var seed = await db.Llantas.Include(x => x.EstadoLlanta).FirstAsync(x => !x.EstadoLlanta.EsDisposicionFinal);
             var key = Guid.NewGuid().ToString("N")[..8];
-            var brand = new Marca { Codigo = key, Nombre = "Analítica " + key };
+            var brand = new Marca { Codigo = key, Nombre = "Analítica " + key, Abreviatura = "AN" };
             var reference = new Referencia { Codigo = key, Nombre = "Referencia", Marca = brand };
             var disposed = new EstadoLlanta { Codigo = key, Nombre = "Finalizada", EsDisposicionFinal = true };
             db.AddRange(brand, reference, disposed);

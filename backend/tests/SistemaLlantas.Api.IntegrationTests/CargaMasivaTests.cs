@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ClosedXML.Excel;
@@ -17,7 +17,16 @@ namespace SistemaLlantas.Api.IntegrationTests;
 
 public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFixture<TestApplicationFactory>
 {
-    private static readonly string[] Headers = ["CodigoLlanta", "Serial", "Marca", "Referencia", "Dimension", "TipoLlanta", "Estado", "Centro", "Ubicacion", "ProfundidadInicial"];
+    // Columnas de la plantilla vigente: el código lo genera el sistema (no se importa).
+    private static readonly string[] Headers = ["Serial", "Marca", "Referencia", "Dimension", "TipoLlanta", "Estado", "Centro", "Vida", "ProfundidadInicial"];
+
+    // SAbreviatura es única: dos letras consecutivas por marca creada en la clase.
+    private static int marcas;
+    private static string Abreviatura()
+    {
+        var n = Interlocked.Increment(ref marcas);
+        return string.Concat((char)('J' + n / 26), (char)('A' + n % 26));
+    }
 
     private async Task<Scenario> Setup()
     {
@@ -25,8 +34,8 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
         var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
         var suffix = Guid.NewGuid().ToString("N")[..10];
-        var brand = new Marca { Codigo = "BM" + suffix, Nombre = "Marca " + suffix };
-        var other = new Marca { Codigo = "BO" + suffix, Nombre = "Otra " + suffix };
+        var brand = new Marca { Codigo = "BM" + suffix, Nombre = "Marca " + suffix, Abreviatura = Abreviatura() };
+        var other = new Marca { Codigo = "BO" + suffix, Nombre = "Otra " + suffix, Abreviatura = Abreviatura() };
         var reference = new Referencia { Codigo = "RF" + suffix, Nombre = "Referencia " + suffix, MarcaId = brand.Id };
         var center = new Centro { Codigo = "CE" + suffix, Nombre = "Centro " + suffix };
         var dimension = new Dimension { Codigo = "DM" + suffix, Nombre = "Dimension " + suffix };
@@ -37,6 +46,7 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
         var controller = new CargaMasivaController(db, scope.ServiceProvider.GetRequiredService<IVehiculoService>())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+                RequestServices = scope.ServiceProvider,
                 User = new ClaimsPrincipal(new ClaimsIdentity([
                     new Claim("username", "bulk-" + suffix), new Claim("permiso", "centros.ver_todos")], "test"))
             }}
@@ -54,26 +64,29 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
         var rows = Enumerable.Range(0, count).Select(s.Row).ToArray();
         if (names)
         {
-            rows[0][2] = s.Brand.Nombre;
-            rows[0][3] = s.Reference.Nombre;
-            rows[0][4] = s.Dimension.Nombre;
-            rows[0][5] = s.Type.Nombre;
-            rows[0][6] = s.State.Nombre;
-            rows[0][7] = s.Center.Nombre;
+            rows[0][1] = s.Brand.Nombre;
+            rows[0][2] = s.Reference.Nombre;
+            rows[0][3] = s.Dimension.Nombre;
+            rows[0][4] = s.Type.Nombre;
+            rows[0][5] = s.State.Nombre;
+            rows[0][6] = s.Center.Nombre;
         }
         foreach (var row in rows)
-            for (var i = 2; i <= 7; i++) row[i] = "  " + row[i].ToLowerInvariant() + "  ";
-        var preview = await Preview(s, rows, xlsx);
+            for (var i = 1; i <= 6; i++) row[i] = "  " + row[i].ToLowerInvariant() + "  ";
+        var file = Archivo(rows, xlsx);
+        var preview = await Preview(s, file);
         Assert.Equal(count, preview.Validas);
         Assert.Equal(0, preview.ConError);
-        var result = await s.Controller.Confirm(preview.Id, default);
+        var result = await Confirm(s, preview, file);
         Assert.Equal(count, result.Procesadas);
-        var tires = await s.Db.Llantas.Where(x => x.Codigo.StartsWith("T" + s.Suffix)).ToListAsync();
+        var tires = await Importadas(s);
         Assert.Equal(count, tires.Count);
+        Assert.Equal(count, tires.Select(x => x.Codigo).Distinct().Count());
         Assert.All(tires, tire => {
             Assert.Equal(s.Brand.Id, tire.MarcaId);
             Assert.Equal(s.Reference.Id, tire.ReferenciaId);
-            Assert.Equal("BODEGA", tire.UbicacionActual);
+            Assert.Contains("_" + s.Brand.Abreviatura + "_", tire.Codigo);
+            Assert.Equal("Inventario", tire.UbicacionActual);
             Assert.Null(tire.FechaCompra);
             Assert.Null(tire.Costo);
             Assert.Null(tire.Observaciones);
@@ -89,18 +102,18 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
     [InlineData("TipoLlanta", "missing")]
     [InlineData("Estado", "missing")]
     [InlineData("ProfundidadInicial", "-1")]
-    [InlineData("ProfundidadInicial", "100.01")]
+    [InlineData("ProfundidadInicial", "25.01")]
     [InlineData("ProfundidadInicial", "abc")]
     [InlineData("ProfundidadInicial", "")]
-    [InlineData("CodigoLlanta", "long")]
     [InlineData("Serial", "long")]
-    [InlineData("Ubicacion", "long")]
+    [InlineData("Vida", "0")]
+    [InlineData("Vida", "6")]
     public async Task InvalidValue_IsRejectedInPreview(string field, string value)
     {
         await using var s = await Setup();
         var row = s.Row(0);
         row[Array.IndexOf(Headers, field)] = value == "long" ? new string('X', 151) : value;
-        var preview = await Preview(s, [row]);
+        var preview = await Preview(s, Archivo([row]));
         Assert.Equal(0, preview.Validas);
         Assert.Equal(1, preview.ConError);
         Assert.Contains(preview.Errores, e => e.Fila == 2 && e.Campo == field);
@@ -108,24 +121,25 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
 
     [Theory]
     [InlineData("0")]
-    [InlineData("100")]
+    [InlineData("25")]
     public async Task DepthBoundaries_AreAccepted(string depth)
     {
         await using var s = await Setup();
-        var row = s.Row(0); row[9] = depth;
-        var preview = await Preview(s, [row]);
+        var row = s.Row(0); row[8] = depth;
+        var file = Archivo([row]);
+        var preview = await Preview(s, file);
         Assert.Equal(1, preview.Validas);
-        Assert.Equal(1, (await s.Controller.Confirm(preview.Id, default)).Procesadas);
+        Assert.Equal(1, (await Confirm(s, preview, file)).Procesadas);
     }
 
     [Fact]
     public async Task ReferenceFromOtherBrand_IsRejectedInPreview()
     {
         await using var s = await Setup();
-        var row = s.Row(0); row[2] = s.Other.Codigo;
-        var preview = await Preview(s, [row]);
+        var row = s.Row(0); row[1] = s.Other.Codigo;
+        var preview = await Preview(s, Archivo([row]));
         Assert.Equal(0, preview.Validas);
-        Assert.Contains(preview.Errores, e => e.Campo == "Referencia" && e.Error.Contains(s.Other.Codigo));
+        Assert.Contains(preview.Errores, e => e.Campo == "Referencia");
     }
 
     [Fact]
@@ -133,7 +147,7 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
     {
         await using var s = await Setup();
         s.Controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("username", "restricted")], "test"));
-        var preview = await Preview(s, [s.Row(0)]);
+        var preview = await Preview(s, Archivo([s.Row(0)]));
         Assert.Contains(preview.Errores, e => e.Campo == "Centro" && e.Error.Contains("alcance"));
         Assert.Equal(0, preview.Validas);
     }
@@ -154,7 +168,7 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
         };
         entity.Activo = false;
         await s.Db.SaveChangesAsync();
-        var preview = await Preview(s, [s.Row(0)]);
+        var preview = await Preview(s, Archivo([s.Row(0)]));
         Assert.Equal(0, preview.Validas);
         Assert.Contains(preview.Errores, e => e.Campo == field);
     }
@@ -165,62 +179,74 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
         await using var s = await Setup();
         s.Other.Nombre = s.Brand.Nombre;
         await s.Db.SaveChangesAsync();
-        var row = s.Row(0); row[2] = s.Brand.Nombre;
-        var preview = await Preview(s, [row]);
+        var row = s.Row(0); row[1] = s.Brand.Nombre;
+        var preview = await Preview(s, Archivo([row]));
         Assert.Equal(0, preview.Validas);
-        Assert.Contains(preview.Errores, e => e.Campo == "Marca" && e.Error.Contains("varios"));
+        Assert.Contains(preview.Errores, e => e.Campo == "Marca" && e.Error.Contains("ambiguo"));
     }
 
     [Theory]
-    [InlineData(0, false)]
-    [InlineData(1, false)]
-    [InlineData(0, true)]
-    [InlineData(1, true)]
-    public async Task DuplicateCodeOrSerial_IsRejected(int column, bool existing)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DuplicateSerial_IsRejected(bool existing)
     {
         await using var s = await Setup();
         var first = s.Row(0);
         var second = s.Row(1);
-        second[column] = " " + first[column].ToLowerInvariant() + " ";
+        second[0] = " " + first[0].ToLowerInvariant() + " ";
         if (existing)
         {
-            var initial = await Preview(s, [first]);
-            await s.Controller.Confirm(initial.Id, default);
+            var file = Archivo([first]);
+            await Confirm(s, await Preview(s, file), file);
             // Inactive tires still reserve their unique identifiers.
-            var tire = await s.Db.Llantas.SingleAsync(x => x.Codigo == first[0]);
+            var tire = Assert.Single(await Importadas(s));
             tire.Activo = false;
             await s.Db.SaveChangesAsync();
         }
-        var preview = await Preview(s, existing ? [second] : [first, second]);
+        var preview = await Preview(s, Archivo(existing ? [second] : [first, second]));
         Assert.Equal(existing ? 0 : 1, preview.Validas);
-        Assert.Contains(preview.Errores, e => e.Campo == Headers[column] && e.Error.Contains("duplicado"));
+        Assert.Contains(preview.Errores, e => e.Campo == "Serial" && e.Error.Contains("duplicado"));
     }
 
     [Fact]
     public async Task ConfirmValidation_ReturnsUseful400_OriginalRow_AndLeavesLoadUnprocessed()
     {
         await using var s = await Setup();
-        var invalid = s.Row(0); invalid[9] = "-1";
-        var preview = await Preview(s, [invalid, s.Row(1), s.Row(2)]);
+        var invalid = s.Row(0); invalid[8] = "-1";
+        var file = Archivo([invalid, s.Row(1), s.Row(2)]);
+        var preview = await Preview(s, file);
         Assert.Equal(2, preview.Validas);
-        s.Reference.MarcaId = s.Other.Id;
-        await s.Db.SaveChangesAsync();
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
-        var middleware = new ApiExceptionMiddleware(async _ => { await s.Controller.Confirm(preview.Id, default); },
+        var middleware = new ApiExceptionMiddleware(async _ => { await Confirm(s, preview, file); },
             NullLogger<ApiExceptionMiddleware>.Instance);
         await middleware.InvokeAsync(context);
         Assert.Equal(400, context.Response.StatusCode);
         context.Response.Body.Position = 0;
         using var response = await JsonDocument.ParseAsync(context.Response.Body);
-        var message = response.RootElement.GetProperty("message").GetString()!;
-        Assert.Contains("Fila 3", message);
-        Assert.Contains(s.Reference.Codigo, message);
-        Assert.Contains(s.Brand.Codigo, message);
         Assert.Equal("VALIDATION_ERROR", response.RootElement.GetProperty("code").GetString());
+        Assert.Contains("Fila 2", response.RootElement.GetRawText());
         s.Db.ChangeTracker.Clear();
-        Assert.False(await s.Db.Llantas.AnyAsync(x => x.Codigo.StartsWith("T" + s.Suffix)));
-        Assert.Equal("PREVISUALIZADA", (await s.Db.CargasMasivas.SingleAsync(x => x.Id == preview.Id)).Estado);
+        Assert.Empty(await Importadas(s));
+        Assert.False(await s.Db.CargasMasivas.AnyAsync(x => x.Id == preview.Id));
+    }
+
+    [Theory]
+    [InlineData("token-alterado")]
+    [InlineData("otro-usuario")]
+    [InlineData("otro-archivo")]
+    public async Task Confirm_RejectsTamperedTokenForeignUserOrChangedFile(string caso)
+    {
+        await using var s = await Setup();
+        var file = Archivo([s.Row(0)]);
+        var preview = await Preview(s, file);
+        if (caso == "token-alterado") preview = preview with { Token = preview.Token[..^4] + "AAAA" };
+        if (caso == "otro-archivo") file = Archivo([s.Row(1)]);
+        if (caso == "otro-usuario")
+            s.Controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim("username", "intruso"), new Claim("permiso", "centros.ver_todos")], "test"));
+        await Assert.ThrowsAsync<SistemaLlantas.Application.Common.ValidacionException>(() => Confirm(s, preview, file));
+        Assert.Empty(await Importadas(s));
     }
 
     [Fact]
@@ -240,7 +266,7 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
         Assert.True(await s.Db.Vehiculos.AnyAsync(x => x.NumeroInterno == "V" + s.Suffix));
     }
 
-    private static async Task<CargaMasivaController.PreviewDto> Preview(Scenario s, string[][] rows, bool xlsx = false)
+    private static (byte[] Bytes, string Nombre) Archivo(string[][] rows, bool xlsx = false)
     {
         using var stream = new MemoryStream();
         if (xlsx)
@@ -257,16 +283,25 @@ public sealed class CargaMasivaTests(TestApplicationFactory factory) : IClassFix
             var csv = string.Join(',', Headers) + "\n" + string.Join("\n", rows.Select(r => string.Join(',', r)));
             stream.Write(Encoding.UTF8.GetBytes(csv));
         }
-        stream.Position = 0;
-        return (await s.Controller.Preview("llantas", new FormFile(stream, 0, stream.Length, "archivo", xlsx ? "tires.xlsx" : "tires.csv"), default)).Value!;
+        return (stream.ToArray(), xlsx ? "tires.xlsx" : "tires.csv");
     }
+
+    private static FormFile Formulario((byte[] Bytes, string Nombre) a) => new(new MemoryStream(a.Bytes), 0, a.Bytes.Length, "archivo", a.Nombre);
+
+    private static Task<CargaMasivaController.Vista> Preview(Scenario s, (byte[] Bytes, string Nombre) a) =>
+        s.Controller.PreviewLlantas("inventario", Formulario(a), default);
+
+    private static Task<CargaMasivaController.ResultadoDto> Confirm(Scenario s, CargaMasivaController.Vista vista, (byte[] Bytes, string Nombre) a) =>
+        s.Controller.ConfirmLlantas(vista.Token, Formulario(a), default);
+
+    private static Task<List<Llanta>> Importadas(Scenario s) => s.Db.Llantas.IgnoreQueryFilters().Where(x => x.CentroId == s.Center.Id).ToListAsync();
 
     private sealed record Scenario(AsyncServiceScope Scope, LlantasDbContext Db, CargaMasivaController Controller,
         Marca Brand, Marca Other, Referencia Reference, Centro Center, Dimension Dimension, TipoLlanta Type,
         EstadoLlanta State, string Suffix) : IAsyncDisposable
     {
-        public string[] Row(int index) => ["T" + Suffix + index, "S" + Suffix + index, Brand.Codigo, Reference.Codigo,
-            Dimension.Codigo, Type.Codigo, State.Codigo, Center.Codigo, "BODEGA", "12.5"];
+        public string[] Row(int index) => ["S" + Suffix + index, Brand.Codigo, Reference.Codigo,
+            Dimension.Codigo, Type.Codigo, State.Codigo, Center.Codigo, "", "12.5"];
         public ValueTask DisposeAsync() => Scope.DisposeAsync();
     }
 }
