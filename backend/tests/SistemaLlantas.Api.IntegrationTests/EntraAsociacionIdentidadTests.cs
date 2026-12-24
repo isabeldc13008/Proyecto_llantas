@@ -20,10 +20,11 @@ public sealed class EntraAsociacionIdentidadTests
         Assert.Empty(AuthController.CorreosEquivalentes(correo, Config()));
 
     [Theory]
-    [InlineData("JPerez@Postobon.com", "jperez@edinsa.com.co")]
-    [InlineData("jperez@edinsa.com.co", "jperez@postobon.com")]
-    public void DominiosCorporativos_SonEquivalentes(string correo, string esperado) =>
-        Assert.Equal([esperado], AuthController.CorreosEquivalentes(correo, Config()));
+    [InlineData("JPerez@Postobon.com", "jperez@postobon.com.co", "jperez@edinsa.com.co")]
+    [InlineData("jperez@postobon.com.co", "jperez@postobon.com", "jperez@edinsa.com.co")]
+    [InlineData("jperez@edinsa.com.co", "jperez@postobon.com", "jperez@postobon.com.co")]
+    public void DominiosCorporativos_SonEquivalentes(string correo, string primero, string segundo) =>
+        Assert.Equal([primero, segundo], AuthController.CorreosEquivalentes(correo, Config()));
 
     [Fact]
     public void ListaConfigurada_ReemplazaLaPredeterminada()
