@@ -115,7 +115,7 @@ public sealed class AuthController(LlantasDbContext db,IConfiguration config,Log
         var token=new JwtSecurityToken(config["Jwt:Issuer"],config["Jwt:Audience"],claims,expires:expires,signingCredentials:new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),SecurityAlgorithms.HmacSha256));
         return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token),expires,user.Nombre,user.Username,user.Rol.Codigo,user.Rol.Nombre,Initials(user.Nombre),claims.Where(x=>x.Type=="permiso").Select(x=>x.Value).ToArray(),user.Centros.Where(x=>x.Activo && x.Centro.Activo).Select(x=>x.CentroId).ToArray(),claims.Any(x=>x.Type=="permiso"&&x.Value=="centros.ver_todos"),LocalPasswordChangeMiddleware.EsLocal(config)&&user.DebeCambiarClave);
     }
-    private static readonly string[] DominiosCorporativos=["postobon.com","edinsa.com.co"];
+    private static readonly string[] DominiosCorporativos=["postobon.com","postobon.com.co","edinsa.com.co"];
 
     /// <summary>Usuarios alternativos aceptados para un correo; vacío si su dominio no es corporativo.</summary>
     public static string[] CorreosEquivalentes(string email,IConfiguration config)
