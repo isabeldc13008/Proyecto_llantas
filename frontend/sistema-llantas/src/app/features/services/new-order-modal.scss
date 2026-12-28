@@ -1,0 +1,15 @@
+.disposition-page .new-order-overlay form{display:grid;gap:1.1rem;width:min(560px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow-y:auto;border-radius:20px}
+.disposition-page .new-order-overlay form>header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
+.disposition-page .new-order-overlay form>header p{margin:.3rem 0 0;color:var(--ink-soft);font-size:.82rem}
+.disposition-page .new-order-overlay form>header button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);line-height:1}
+.hint{margin:-.6rem 0 0;color:var(--ink-soft);font-size:.78rem}
+.form-error{margin:0;padding:.8rem 1rem;border-radius:10px;background:#fff1ee;border-left:4px solid #b33119;color:#8f2613;font-weight:700}
+.disposition-page .new-order-overlay footer{display:grid;grid-template-columns:1fr 1.6fr;gap:.75rem;position:sticky;bottom:0;background:#fff;padding-top:.8rem;border-top:1px solid var(--line)}
+.disposition-page .new-order-overlay footer button{min-height:48px;border-radius:12px;font-weight:800;font-size:.95rem;cursor:pointer}
+.disposition-page .new-order-overlay footer .cancel{background:#fff;color:var(--ink);border:1.5px solid #9aaab3}
+.disposition-page .new-order-overlay footer .save{background:var(--ed-green);color:#fff;border:1.5px solid var(--ed-green)}
+.disposition-page .new-order-overlay footer .save:disabled{background:#dfe6e2;border-color:#dfe6e2;color:#5d6b63;cursor:not-allowed}
+.new-order-overlay ::ng-deep .single .search{display:block;padding:0;border:0}
+.new-order-overlay ::ng-deep .single .search span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.new-order-overlay ::ng-deep .single .search input{width:100%;min-height:46px;padding:0 .9rem;border:1.5px solid #9aaab3!important;font-size:16px}
+.new-order-overlay ::ng-deep .single .commands button[aria-expanded]{display:none}
