@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SistemaLlantas.Domain.Entities;
@@ -8,6 +11,33 @@ namespace SistemaLlantas.Api.IntegrationTests;
 
 public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) : IClassFixture<TestApplicationFactory>
 {
+    private sealed record Sesion(string AccessToken);
+
+    [Fact]
+    public async Task AsignaProveedorSoloAntesDeEnviarYDelMismoServicio()
+    {
+        var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "administrador", password = "admin123" });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<Sesion>())!.AccessToken);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        var llanta = await db.Llantas.AsNoTracking().FirstAsync();
+        var sufijo = Guid.NewGuid().ToString("N")[..6];
+        var reencauchador = new ProveedorServicio { Codigo = "RE-" + sufijo, Nombre = "Reencauchador QA " + sufijo, Tipo = "Reencauche" };
+        var reparador = new ProveedorServicio { Codigo = "RP-" + sufijo, Nombre = "Reparador QA " + sufijo, Tipo = "Reparacion" };
+        OrdenServicioLlanta Orden(string estado) => new() { Tipo = TipoServicioLlanta.Reencauche, Estado = estado, LlantaId = llanta.Id, CentroOrigenId = llanta.CentroId, Motivo = "QA", Solicitante = "qa" };
+        var pendiente = Orden("PENDIENTE_APROBACION");
+        var enviada = Orden("ENVIADA");
+        db.AddRange(reencauchador, reparador, pendiente, enviada);
+        await db.SaveChangesAsync();
+        Task<HttpResponseMessage> Asignar(Guid orden, Guid proveedor) => client.PutAsJsonAsync($"/api/servicios-llanta/{orden}/proveedor", new { proveedorId = proveedor });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Asignar(enviada.Id, reencauchador.Id)).StatusCode);
+        Assert.False((await Asignar(pendiente.Id, reparador.Id)).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Asignar(pendiente.Id, reencauchador.Id)).StatusCode);
+        Assert.Equal(reencauchador.Id, (await db.OrdenesServicioLlanta.AsNoTracking().SingleAsync(x => x.Id == pendiente.Id)).ProveedorId);
+    }
+
     [Fact]
     public async Task SoloOfreceDisponiblesYRetiradasSinOrden()
     {
