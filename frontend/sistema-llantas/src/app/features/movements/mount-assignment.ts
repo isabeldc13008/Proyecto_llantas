@@ -204,7 +204,13 @@ export interface AvailableTire {
                         <option value="">Seleccionar destino</option>
                         <option value="Inventario">Inventario</option>
                         <option value="Reparacion">Reparación (propuesta)</option>
-                        <option value="Reencauche">Reencauche (evaluación y aprobación)</option>
+                        <option value="Reencauche">
+                          {{
+                            initialDestination === 'Reencauche' && a.posicionId === initialPosition
+                              ? 'Reencauche (ya aprobado)'
+                              : 'Reencauche (evaluación y aprobación)'
+                          }}
+                        </option>
                         <option value="Disposicion">
                           Disposición final (opcionar para evaluación)
                         </option>
@@ -314,6 +320,8 @@ export class MountAssignmentEditor implements OnChanges {
   @Input() individual = false;
   /** Posición que se muestra primero al cargar el vehículo. */
   @Input() initialPosition = '';
+  /** Destino ya decidido para la llanta que sale de esa posición (reencauche aprobado). */
+  @Input() initialDestination = '';
   @Output() valueChange = new EventEmitter<MountAssignment[]>();
   @Input() reloadKey = 0;
   private lastReload = 0;
@@ -428,7 +436,15 @@ export class MountAssignmentEditor implements OnChanges {
       serial: t.serial,
       marcaReferencia: t.marca + ' · ' + t.referencia,
       dimension: t.dimension,
-      ...(this.destinations ? { destinoRetirada: p.llantaId ? '' : 'Inventario' } : {}),
+      ...(this.destinations
+        ? {
+            destinoRetirada: !p.llantaId
+              ? 'Inventario'
+              : p.id === this.initialPosition
+                ? this.initialDestination
+                : '',
+          }
+        : {}),
     };
     this.value = this.individual
       ? [row]

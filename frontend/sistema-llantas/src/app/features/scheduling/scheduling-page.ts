@@ -106,6 +106,7 @@ export class SchedulingPage implements OnInit {
   mountRows: MountAssignment[] = [];
   mountReason = '';
   mountPosition = '';
+  mountDestination = '';
   mountLoading = signal(false);
   private mountVersion = 0;
   readonly priorities = ['Baja', 'Media', 'Alta', 'Crítica'];
@@ -514,6 +515,7 @@ export class SchedulingPage implements OnInit {
     });
     this.mountReason = n.motivo.slice(0, 500);
     this.mountPosition = n.posicionId ?? '';
+    this.mountDestination = 'Reencauche';
     void this.loadVehicles(n.centroId);
     if (n.vehiculoId) void this.pickMountVehicle(n.vehiculoId);
   }
@@ -888,6 +890,7 @@ export class SchedulingPage implements OnInit {
     this.mountStep.set(1);
     this.mountRows = [];
     this.mountPosition = '';
+    this.mountDestination = '';
     this.mountReason = '';
     this.mountVehicle.set(null);
     this.mountModal.set(true);

@@ -11,8 +11,8 @@ public sealed partial class OperacionService
   foreach(var s in rows){var d=RevisionPosicionMontaje.Destino(s);RevisionPosicionMontaje.ValidarDestino(d,s.LlantaDesplazadaId.HasValue);
    if(!s.LlantaDesplazadaId.HasValue)continue;
    if(await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==s.LlantaDesplazadaId&&!new[]{"CERRADA","RECHAZADA","RETORNADA_INVENTARIO"}.Contains(o.Estado)
-    // Un reencauche aprobado y sin enviar solo espera el desmontaje: la llanta puede salir a Inventario.
-    &&!(d.Tipo=="Inventario"&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA"),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
+    // Un reencauche aprobado y sin enviar solo espera el desmontaje: la llanta puede salir a Reencauche o a Inventario.
+    &&!((d.Tipo=="Inventario"||d.Tipo=="Reencauche")&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA"),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
    if(d.Tipo=="Traslado"&&(!scope.Autoriza(d.CentroId!.Value)||d.CentroId==s.CentroId||!await db.Centros.AnyAsync(c=>c.Id==d.CentroId&&c.Activo,ct)))throw new ValidacionException("Centro destino inactivo, igual al origen o no autorizado.");
    if(d.Tipo=="Posicion"){
     if(targets.Contains(d.PosicionId)||!retirementTargets.Add(d.PosicionId!.Value))throw new ValidacionException("Destino de retirada repetido o reservado para una entrante del mismo trabajo.");
@@ -56,6 +56,9 @@ public sealed partial class OperacionService
    p.LlantaActualId=old.Id;old.EstadoLlanta=mounted;old.EstadoLlantaId=mounted.Id;old.UbicacionActual=$"{p.EjeVehiculo.Vehiculo.Placa} / {p.Codigo}";
    var detail=movement.Detalles.Single(x=>x.LlantaId==old.Id);detail.PosicionDestinoId=p.Id;detail.TipoDestino=TipoDestinoLlanta.Posicion;detail.DestinoDescripcion="Posicion";
    db.AsignacionesLlantaPosicion.Add(new(){LlantaId=old.Id,PosicionVehiculoId=p.Id,MovimientoOrigenId=movement.Id,KilometrajeMontaje=km,UsuarioCreacion=user});
+  }else if(d.Tipo=="Reencauche"&&await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==old.Id&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA",ct)){
+   // Ya se evaluó y aprobó: el desmontaje no crea otra orden.
+   old.UbicacionActual="Inventario / pendiente envío a reencauche";
   }else if(d.Tipo is "Reparacion" or "Reencauche"){
    var eligible=true;string? criterion=null;
    if(d.Tipo=="Reencauche"){

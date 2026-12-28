@@ -120,7 +120,7 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         var necesidades = await client.GetStringAsync("/api/programacion/necesidades");
         Assert.Contains("Desmontar para reencauche", necesidades);
 
-        // Programar el cambio retirando esa llanta a Inventario quita el pendiente.
+        // Programar el cambio retirando esa llanta a Reencauche quita el pendiente.
         var posicion = await db.PosicionesVehiculo.AsNoTracking().Include(x => x.EjeVehiculo).ThenInclude(x => x.Vehiculo).SingleAsync(x => x.Id == montaje.PosicionVehiculoId);
         var centro = posicion.EjeVehiculo.Vehiculo.CentroId;
         var tecnico = await db.UsuariosSistema.AsNoTracking().FirstAsync(x => x.Activo && x.Rol.Codigo == "TECNICO" && x.Centros.Any(c => c.Activo && c.CentroId == centro));
@@ -129,10 +129,25 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         {
             tipo = "Montaje", fin = DateTimeOffset.UtcNow.AddDays(2), centroId = centro, vehiculoId = posicion.EjeVehiculo.VehiculoId, tecnicoUsuarioId = tecnico.Id,
             prioridad = "Media", origen = "SOLICITUD", origenEntidadId = orden.Id, motivo = "Desmontar para reencauche", idempotencyKey = Guid.NewGuid().ToString(),
-            asignaciones = new[] { new { posicionId = posicion.Id, llantaId = entrante.Id, llantaActualId = montaje.LlantaId, destinoRetirada = "Inventario" } }
+            asignaciones = new[] { new { posicionId = posicion.Id, llantaId = entrante.Id, llantaActualId = montaje.LlantaId, destinoRetirada = "Reencauche" } }
         });
         Assert.True(programacion.IsSuccessStatusCode, await programacion.Content.ReadAsStringAsync());
         Assert.False(await Pendiente());
+
+        // Al ejecutar el cambio no nace una segunda orden: la aprobada queda lista para enviar.
+        await using var otro = factory.Services.CreateAsyncScope();
+        var datos = otro.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        var solicitudes = await datos.SolicitudesOperacion.Where(x => x.LlantaDesplazadaId == montaje.LlantaId).ToListAsync();
+        var km = (await datos.Vehiculos.AsNoTracking().SingleAsync(x => x.Id == posicion.EjeVehiculo.VehiculoId)).Kilometraje.GetValueOrDefault() + 1000000;
+        await datos.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await datos.Database.BeginTransactionAsync();
+            await new OperacionService(datos).EjecutarReemplazosAsync(solicitudes, km, "qa", new(true, []), default);
+            await tx.CommitAsync();
+        });
+        var ordenes = await datos.OrdenesServicioLlanta.AsNoTracking().Where(x => x.LlantaId == montaje.LlantaId).ToListAsync();
+        Assert.Equal("APROBADA", Assert.Single(ordenes).Estado);
+        Assert.False(await datos.AsignacionesLlantaPosicion.AnyAsync(x => x.LlantaId == montaje.LlantaId && x.EsActiva));
     }
 
     [Fact]
