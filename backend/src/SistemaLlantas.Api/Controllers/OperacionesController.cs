@@ -210,7 +210,7 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
         }
         var total=await q.CountAsync(ct);
         var items=await q.OrderByDescending(x=>x.FechaCreacion).ThenBy(x=>x.Id).Skip((Math.Clamp(pagina,1,1_000_000)-1)*30).Take(grupoId.HasValue?100:30).Select(x=>new{
-            RowVersion=Convert.ToBase64String(x.RowVersion),x.DestinoDesplazada,x.PosicionDestinoDesplazadaId,x.CentroDestinoId,x.DestinoSolicitadoJson,x.HistorialRevisionJson,x.Ejecutor,x.FechaEjecucion,
+            RowVersion=Convert.ToBase64String(x.RowVersion),x.DestinoDesplazada,x.PosicionDestinoDesplazadaId,x.CentroDestinoId,x.DestinoSolicitadoJson,x.HistorialRevisionJson,Ejecutor=x.Ejecutor??db.Movimientos.Where(m=>m.Id==x.MovimientoEjecutadoId).Select(m=>m.Usuario).FirstOrDefault(),FechaEjecucion=x.FechaEjecucion??db.Movimientos.Where(m=>m.Id==x.MovimientoEjecutadoId).Select(m=>(DateTimeOffset?)m.FechaCreacion).FirstOrDefault(),
             CantidadPosiciones=db.SolicitudesOperacion.Count(y=>y.Activo&&(y.GrupoOperacionId??y.Id)==(x.GrupoOperacionId??x.Id)),
             Aprobadas=db.SolicitudesOperacion.Count(y=>y.Activo&&(y.GrupoOperacionId??y.Id)==(x.GrupoOperacionId??x.Id)&&y.Estado==EstadoSolicitudOperacion.APROBADO),
             Pendientes=db.SolicitudesOperacion.Count(y=>y.Activo&&(y.GrupoOperacionId??y.Id)==(x.GrupoOperacionId??x.Id)&&y.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION),

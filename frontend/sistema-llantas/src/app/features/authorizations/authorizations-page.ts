@@ -40,6 +40,8 @@ interface Request {
   aprobador: string | null;
   fechaDecision: string | null;
   motivoRechazo: string | null;
+  ejecutor?: string | null;
+  fechaEjecucion?: string | null;
 }
 @Component({
   host: { class: 'edinsa-workflow' },
@@ -183,6 +185,9 @@ interface Request {
                     {{ row.aprobador }} · {{ row.fechaDecision | date: 'short' }} ·
                     {{ row.motivoRechazo }}
                   </p>
+                  @if (row.ejecutor) {
+                    <p>Ejecutado por: {{ row.ejecutor }} · {{ row.fechaEjecucion | date: 'short' }}</p>
+                  }
                   @if (
                     row.estado === 'PENDIENTE_APROBACION' &&
                     (row.solicitante !== auth.user()?.username ||
@@ -298,6 +303,10 @@ interface Request {
               <dd>
                 {{ r.aprobador }} · {{ r.fechaDecision | date: 'short' }} · {{ r.motivoRechazo }}
               </dd>
+            }
+            @if (r.ejecutor) {
+              <dt>Ejecutado por</dt>
+              <dd>{{ r.ejecutor }} · {{ r.fechaEjecucion | date: 'short' }}</dd>
             }
           </dl>
           @if (
