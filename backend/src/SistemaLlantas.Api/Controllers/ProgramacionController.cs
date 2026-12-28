@@ -22,6 +22,16 @@ public sealed class ProgramacionController(IProgramacionService service,LlantasD
         result.AddRange(alerts.Select(x=>new NecesidadProgramacionDto(x.Id,"ALERTA",x.Tipo,x.Descripcion,x.CentroId,x.Inspeccion.Centro.Nombre,x.VehiculoId,$"{x.Inspeccion.Vehiculo.NumeroInterno} · {x.Inspeccion.Vehiculo.Placa}",x.PosicionVehiculoId,x.InspeccionDetalle.PosicionVehiculo.Codigo,x.LlantaId,x.InspeccionDetalle.Llanta?.Codigo,Prioridad(x.Tipo,x.CentroId),x.FechaCreacion)));
         var inconsistencies=await db.InconsistenciasInspeccion.AsNoTracking().Where(x=>x.Activo&&x.Estado==EstadoInconsistencia.PendienteAutorizacion&&(a.VerTodos||a.CentroIds.Contains(x.Inspeccion.CentroId))&&!db.ActividadesProgramadas.Any(p=>p.Activo&&p.Origen=="INCONSISTENCIA"&&p.OrigenEntidadId==x.Id&&p.Estado!=EstadoActividad.Cancelada)).Include(x=>x.Inspeccion).ThenInclude(x=>x.Vehiculo).Include(x=>x.Inspeccion).ThenInclude(x=>x.Centro).Include(x=>x.PosicionVehiculo).Include(x=>x.LlantaEsperada).ToListAsync(ct);
         result.AddRange(inconsistencies.Select(x=>new NecesidadProgramacionDto(x.Id,"INCONSISTENCIA","Validar inconsistencia",x.Observacion,x.Inspeccion.CentroId,x.Inspeccion.Centro.Nombre,x.Inspeccion.VehiculoId,$"{x.Inspeccion.Vehiculo.NumeroInterno} · {x.Inspeccion.Vehiculo.Placa}",x.PosicionVehiculoId,x.PosicionVehiculo.Codigo,x.LlantaEsperadaId,x.LlantaEsperada?.Codigo,"Alta",x.FechaCreacion)));
+        // Reencauche aprobado sobre una llanta montada: queda pendiente desmontarla. T1 lo ven todos los centros; T2 solo el del vehículo.
+        // Sale de la lista cuando ya hay un montaje que la retira.
+        var dismounts=await (from o in db.OrdenesServicioLlanta.AsNoTracking()
+            join m in db.AsignacionesLlantaPosicion.AsNoTracking() on o.LlantaId equals m.LlantaId
+            let v=m.PosicionVehiculo.EjeVehiculo.Vehiculo
+            where o.Activo&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA"&&m.Activo&&m.EsActiva
+                &&(a.VerTodos||v.SGrupoOperativo=="T1"||a.CentroIds.Contains(v.CentroId))
+                &&!db.SolicitudesOperacion.Any(s=>s.Activo&&s.LlantaDesplazadaId==o.LlantaId&&(s.Estado==EstadoSolicitudOperacion.APROBADO||s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION))
+            select new{o.Id,o.LlantaId,Llanta=o.Llanta.Codigo,o.FechaAprobacion,o.FechaCreacion,VehiculoId=v.Id,v.NumeroInterno,v.Placa,v.CentroId,Centro=v.Centro.Nombre,PosicionId=m.PosicionVehiculoId,Posicion=m.PosicionVehiculo.Codigo}).ToListAsync(ct);
+        result.AddRange(dismounts.Select(x=>new NecesidadProgramacionDto(x.Id,"SOLICITUD","Desmontar para reencauche",$"Reencauche aprobado: desmontar la llanta {x.Llanta}.",x.CentroId,x.Centro,x.VehiculoId,$"{x.NumeroInterno} · {x.Placa}",x.PosicionId,x.Posicion,x.LlantaId,x.Llanta,"Media",x.FechaAprobacion??x.FechaCreacion,a.Autoriza(x.CentroId))));
         return result.OrderByDescending(x=>x.FechaOrigen).ToList();
     }
     [HttpPost,Authorize(Policy="Programacion.Administrar")] public async Task<ActionResult<ProgramacionDto>> Crear(GuardarProgramacionDto dto,CancellationToken ct){var result=await service.CrearAsync(dto,User.Username(),User.AlcanceCentros(),ct);return CreatedAtAction(nameof(Listar),new{id=result.Id},result);}
@@ -31,4 +41,4 @@ public sealed class ProgramacionController(IProgramacionService service,LlantasD
     [HttpPost("{id:guid}/reasignar"),Authorize(Policy="Programacion.Administrar")] public Task<ProgramacionDto> Reasignar(Guid id,ReasignarProgramacionDto dto,CancellationToken ct)=>service.ReasignarAsync(id,dto,User.Username(),User.AlcanceCentros(),ct);
     [HttpDelete("{id:guid}"),Authorize(Policy="Programacion.Administrar")] public async Task<IActionResult> Eliminar(Guid id,CancellationToken ct){await service.EliminarAsync(id,User.Username(),User.AlcanceCentros(),ct);return NoContent();}
 }
-public sealed record NecesidadProgramacionDto(Guid Id,string Origen,string Tipo,string Motivo,Guid CentroId,string Centro,Guid? VehiculoId,string Vehiculo,Guid? PosicionId,string? Posicion,Guid? LlantaId,string? Llanta,string Prioridad,DateTimeOffset FechaOrigen);
+public sealed record NecesidadProgramacionDto(Guid Id,string Origen,string Tipo,string Motivo,Guid CentroId,string Centro,Guid? VehiculoId,string Vehiculo,Guid? PosicionId,string? Posicion,Guid? LlantaId,string? Llanta,string Prioridad,DateTimeOffset FechaOrigen,bool PuedeProgramar=true);

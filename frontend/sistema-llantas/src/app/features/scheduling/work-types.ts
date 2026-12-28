@@ -24,7 +24,7 @@ export const MANUAL_ORIGIN_OPTIONS = options([
   ['NOVEDAD_VIA', 'Novedad en vía'],
 ]);
 /** Los asigna el sistema a partir de una necesidad. */
-export const SYSTEM_ORIGINS = ['ALERTA', 'INCONSISTENCIA'];
+export const SYSTEM_ORIGINS = ['ALERTA', 'INCONSISTENCIA', 'SOLICITUD'];
 export const ORIGIN_OPTIONS = [
   ...MANUAL_ORIGIN_OPTIONS,
   ...options([

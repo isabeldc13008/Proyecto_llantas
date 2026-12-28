@@ -312,6 +312,8 @@ export class MountAssignmentEditor implements OnChanges {
   @Input() value: MountAssignment[] = [];
   @Input() readonly = false;
   @Input() individual = false;
+  /** Posición que se muestra primero al cargar el vehículo. */
+  @Input() initialPosition = '';
   @Output() valueChange = new EventEmitter<MountAssignment[]>();
   @Input() reloadKey = 0;
   private lastReload = 0;
@@ -332,7 +334,7 @@ export class MountAssignmentEditor implements OnChanges {
     if (id !== this.lastVehicle) {
       this.lastVehicle = id;
       this.detailsOpen = false;
-      this.selectedId = this.positions()[0]?.id ?? '';
+      this.selectedId = this.initialPosition || (this.positions()[0]?.id ?? '');
       this.available.set([]);
       this.search = '';
       ++this.version;

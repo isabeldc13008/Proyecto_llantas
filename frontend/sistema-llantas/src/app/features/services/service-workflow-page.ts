@@ -29,6 +29,7 @@ interface Order {
   fechaRecepcion: string | null;
   evidencias: number;
   resultado?: string | null;
+  montada?: boolean;
 }
 
 const STATE_LABELS: Record<string, string> = {
@@ -58,8 +59,9 @@ interface Shipment {
   fechaSalida: string;
   remision: string | null;
   transportador: string | null;
+  observaciones?: string | null;
   total: number;
-  items: { ordenId: string; llanta: string; estado: string }[];
+  items: { ordenId: string; llanta: string; serial?: string | null; estado: string; fechaRecepcion?: string | null }[];
 }
 
 interface Provider {
@@ -126,6 +128,7 @@ interface Provider {
               <li>{{ i.llanta }} <small>{{ stateLabel(i.estado) }}</small></li>
             }
           </ul>
+          <button type="button" (click)="shipmentPdf(e)">Descargar PDF</button>
           @if (pendingOf(e).length) {
             <button type="button" (click)="openReceive(pendingOf(e))">Recibir ({{ pendingOf(e).length }} de {{ e.total }} pendientes)</button>
           }
@@ -252,7 +255,11 @@ interface Provider {
                   x.tipo !== 'DisposicionFinal' &&
                   x.estado === 'APROBADA'
                 ) {
-                  <button (click)="batch ? openShipment([x]) : send(x)">Enviar</button>
+                  @if (x.montada) {
+                    <small>Montada: falta desmontar (ver Programación)</small>
+                  } @else {
+                    <button (click)="batch ? openShipment([x]) : send(x)">Enviar</button>
+                  }
                 }
 
                 @if (batch && canReceive(x)) {
@@ -537,7 +544,7 @@ export class ServiceWorkflowPage implements OnInit {
   tireOptions = computed(() =>
     this.tires().map(t => ({
       value: t.id as string,
-      label: [t.serial, t.codigo, t.centro, t.estado].filter(Boolean).join(' · ')
+      label: [t.serial, t.codigo, t.centro, t.montada ? 'Montada en ' + t.montada : t.estado].filter(Boolean).join(' · ')
     }))
   );
 
@@ -578,7 +585,7 @@ export class ServiceWorkflowPage implements OnInit {
   allSelected = computed(() => this.visibleOrders().length > 0 && this.selectedOrders().length === this.visibleOrders().length);
   bulkApprove = computed(() => this.selectedOrders().filter(x => x.estado === 'PENDIENTE_APROBACION'));
   bulkProvider = computed(() => this.selectedOrders().filter(x => this.canAssignProvider(x)));
-  bulkSend = computed(() => this.selectedOrders().filter(x => x.estado === 'APROBADA'));
+  bulkSend = computed(() => this.selectedOrders().filter(x => x.estado === 'APROBADA' && !x.montada));
   bulkReceive = computed(() => this.selectedOrders().filter(x => this.canReceive(x)));
 
   toggle(id: string) {
@@ -635,7 +642,7 @@ export class ServiceWorkflowPage implements OnInit {
   shipIds = signal<ReadonlySet<string>>(new Set());
   shipment = { proveedorId: '', fecha: '', remision: '', transportador: '', observaciones: '', key: '' };
 
-  private readyToShip = computed(() => this.orders().filter(x => x.estado === 'APROBADA' && x.elegible));
+  private readyToShip = computed(() => this.orders().filter(x => x.estado === 'APROBADA' && x.elegible && !x.montada));
   shipTires = computed(() => this.readyToShip().filter(x => x.centroId === this.shipCentre()));
   shipCentres = computed(() => {
     const centres = new Map<string, { id: string; name: string; count: number }>();
@@ -723,6 +730,67 @@ export class ServiceWorkflowPage implements OnInit {
   pendingOf(shipment: Shipment) {
     const ids = new Set(shipment.items.map(i => i.ordenId));
     return this.orders().filter(x => ids.has(x.id) && this.canReceive(x));
+  }
+
+  shipmentRows(e: Shipment) {
+    return e.items.map((i, n) => [
+      String(n + 1),
+      i.llanta,
+      i.serial || '—',
+      this.stateLabel(i.estado),
+      i.fechaRecepcion ? this.day(i.fechaRecepcion) : '—'
+    ]);
+  }
+
+  shipmentPdf(e: Shipment) {
+    const doc = new jsPDF();
+    const columns = [14, 24, 68, 118, 164];
+    let y = 18;
+    const line = (text: string, gap = 6) => {
+      for (const part of doc.splitTextToSize(text, 180) as string[]) {
+        if (y > 280) {
+          doc.addPage();
+          y = 18;
+        }
+        doc.text(part, 14, y);
+        y += gap;
+      }
+    };
+    const row = (cells: string[]) => {
+      if (y > 280) {
+        doc.addPage();
+        y = 18;
+        row(['#', 'Llanta', 'Serial', 'Estado', 'Recibida']);
+      }
+      cells.forEach((cell, n) => doc.text(cell, columns[n], y));
+      y += 7;
+    };
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    line(`ENVÍO A REENCAUCHE ${e.codigo}`, 10);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    line(`Centro de origen: ${e.centro}`);
+    line(`Reencauchadora: ${e.proveedor}`);
+    line(`Fecha de salida: ${this.day(e.fechaSalida)}`);
+    line(`Remisión: ${e.remision || '—'}`);
+    line(`Transportador: ${e.transportador || '—'}`);
+    line(`Estado del envío: ${this.shipmentLabel(e.estado)}`);
+    if (e.observaciones) line(`Observaciones: ${e.observaciones}`);
+    y += 4;
+
+    doc.setFont('helvetica', 'bold');
+    row(['#', 'Llanta', 'Serial', 'Estado', 'Recibida']);
+    doc.setFont('helvetica', 'normal');
+    this.shipmentRows(e).forEach(row);
+
+    y += 18;
+    line('Entrega: ______________________________', 14);
+    line('Transporta: ___________________________', 14);
+    line('Recibe: _______________________________', 14);
+    line(`Generado el ${new Date().toLocaleString('es-CO')}`);
+    doc.save(`${e.codigo}.pdf`);
   }
 
   private async loadShipments() {

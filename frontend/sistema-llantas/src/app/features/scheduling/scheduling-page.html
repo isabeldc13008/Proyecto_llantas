@@ -18,7 +18,7 @@
        <td data-label="Vehículo">{{n.vehiculo}} · {{n.posicion||'Sin posición'}} · {{n.llanta||'Sin llanta'}}</td>
        <td data-label="Origen">{{originLabel(n.origen)}}</td>
        <td data-label="Motivo">{{n.motivo}}</td>
-       <td data-label="Acción">@if(canManage()){<button type="button" (click)="openFromNeed(n)">Programar</button>}</td>
+       <td data-label="Acción">@if(n.puedeProgramar===false){<small>Lo programa {{n.centro}}</small>}@else if(canManage()){<button type="button" (click)="openFromNeed(n)">Programar</button>}</td>
      </tr>}</tbody>
    </table>}@else{<p class="empty">No hay necesidades sin programar.</p>}
   }@else{
@@ -151,7 +151,7 @@
     <button [attr.aria-pressed]="form.tipo==='Cambio de juego'" (click)="setMountKind('Cambio de juego')"><b>Cambio de tendido</b><span>Reemplaza varias o todas las llantas del vehículo.</span></button>
   </div>
 }
-@if(mountStep()===2){<app-mount-assignment [vehicle]="mountVehicle()" [(value)]="mountRows" [individual]="form.tipo!=='Cambio de juego'" [destinations]="true" [centers]="centers()" [allowTransfer]="false"/>}
+@if(mountStep()===2){<app-mount-assignment [vehicle]="mountVehicle()" [(value)]="mountRows" [individual]="form.tipo!=='Cambio de juego'" [initialPosition]="mountPosition" [destinations]="true" [centers]="centers()" [allowTransfer]="false"/>}
 @if(mountStep()===3){
   <div class="sf-grid">
     <div><p class="sf-hint" style="margin-bottom:.4rem">Centro: <b>{{mountVehicle()?.centro}}</b></p></div>

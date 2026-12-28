@@ -46,7 +46,7 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<Sesion>())!.AccessToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
-        var llanta = await SistemaLlantas.Infrastructure.Services.ElegibilidadReencauche.Consulta(db).AsNoTracking().FirstAsync();
+        var llanta = await SistemaLlantas.Infrastructure.Services.ElegibilidadReencauche.Consulta(db).AsNoTracking().Where(x => !db.AsignacionesLlantaPosicion.Any(a => a.LlantaId == x.Id && a.EsActiva)).FirstAsync();
         var orden = new OrdenServicioLlanta { Tipo = TipoServicioLlanta.Reencauche, Estado = "RECIBIDA", LlantaId = llanta.Id, CentroOrigenId = llanta.CentroId, Motivo = "QA", Solicitante = "qa", FechaEnvio = DateTimeOffset.UtcNow, FechaRecepcion = DateTimeOffset.UtcNow };
         db.Add(orden);
         await db.SaveChangesAsync();
@@ -70,7 +70,7 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<Sesion>())!.AccessToken);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
-        var disponibles = await SistemaLlantas.Infrastructure.Services.ElegibilidadReencauche.Consulta(db).AsNoTracking().ToListAsync();
+        var disponibles = await SistemaLlantas.Infrastructure.Services.ElegibilidadReencauche.Consulta(db).AsNoTracking().Where(x => !db.AsignacionesLlantaPosicion.Any(a => a.LlantaId == x.Id && a.EsActiva)).ToListAsync();
         var grupo = disponibles.GroupBy(x => x.CentroId).First(x => x.Count() >= 2).Take(2).ToList();
         var proveedor = new ProveedorServicio { Codigo = "EN-" + Guid.NewGuid().ToString("N")[..6], Nombre = "Envios QA " + Guid.NewGuid().ToString("N")[..6], Tipo = "Reencauche" };
         var ordenes = grupo.Select(t => new OrdenServicioLlanta { Tipo = TipoServicioLlanta.Reencauche, Estado = "APROBADA", LlantaId = t.Id, CentroOrigenId = t.CentroId, Motivo = "QA", Solicitante = "qa", Elegible = true }).ToList();
@@ -97,7 +97,46 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
     }
 
     [Fact]
-    public async Task SoloOfreceDisponiblesYRetiradasSinOrden()
+    public async Task AprobadaSobreLlantaMontadaQuedaPendienteDeDesmontar()
+    {
+        var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "administrador", password = "admin123" });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<Sesion>())!.AccessToken);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        var montaje = await db.AsignacionesLlantaPosicion.AsNoTracking().Include(x => x.Llanta)
+            .FirstAsync(x => x.Activo && x.EsActiva && !db.OrdenesServicioLlanta.Any(o => o.LlantaId == x.LlantaId));
+        Assert.Contains(montaje.LlantaId, await ElegibilidadReencauche.Consulta(db).Select(x => x.Id).ToListAsync());
+        var orden = new OrdenServicioLlanta { Tipo = TipoServicioLlanta.Reencauche, Estado = "PENDIENTE_APROBACION", LlantaId = montaje.LlantaId, CentroOrigenId = montaje.Llanta.CentroId, Motivo = "QA", Solicitante = "qa", UsuarioOpciona = "qa", Elegible = true };
+        db.Add(orden);
+        await db.SaveChangesAsync();
+        async Task<bool> Pendiente() => (await client.GetStringAsync("/api/programacion/necesidades")).Contains(orden.Id.ToString());
+        Assert.False(await Pendiente());
+
+        var aprobacion = await client.PostAsJsonAsync($"/api/servicios-llanta/{orden.Id}/aprobar", new { });
+        Assert.True(aprobacion.IsSuccessStatusCode, await aprobacion.Content.ReadAsStringAsync());
+
+        Assert.True(await Pendiente());
+        var necesidades = await client.GetStringAsync("/api/programacion/necesidades");
+        Assert.Contains("Desmontar para reencauche", necesidades);
+
+        // Programar el cambio retirando esa llanta a Inventario quita el pendiente.
+        var posicion = await db.PosicionesVehiculo.AsNoTracking().Include(x => x.EjeVehiculo).ThenInclude(x => x.Vehiculo).SingleAsync(x => x.Id == montaje.PosicionVehiculoId);
+        var centro = posicion.EjeVehiculo.Vehiculo.CentroId;
+        var tecnico = await db.UsuariosSistema.AsNoTracking().FirstAsync(x => x.Activo && x.Rol.Codigo == "TECNICO" && x.Centros.Any(c => c.Activo && c.CentroId == centro));
+        var entrante = await LlantasDisponibles.Consulta(db).FirstAsync(x => x.CentroId == centro);
+        var programacion = await client.PostAsJsonAsync("/api/programacion", new
+        {
+            tipo = "Montaje", fin = DateTimeOffset.UtcNow.AddDays(2), centroId = centro, vehiculoId = posicion.EjeVehiculo.VehiculoId, tecnicoUsuarioId = tecnico.Id,
+            prioridad = "Media", origen = "SOLICITUD", origenEntidadId = orden.Id, motivo = "Desmontar para reencauche", idempotencyKey = Guid.NewGuid().ToString(),
+            asignaciones = new[] { new { posicionId = posicion.Id, llantaId = entrante.Id, llantaActualId = montaje.LlantaId, destinoRetirada = "Inventario" } }
+        });
+        Assert.True(programacion.IsSuccessStatusCode, await programacion.Content.ReadAsStringAsync());
+        Assert.False(await Pendiente());
+    }
+
+    [Fact]
+    public async Task OfreceDisponiblesRetiradasYMontadasSinOrden()
     {
         _ = factory.CreateClient();
         await using var scope = factory.Services.CreateAsyncScope();
@@ -128,6 +167,6 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
 
         var ids = await ElegibilidadReencauche.Consulta(db).Where(x => x.CentroId == centro.Id).Select(x => x.Id).ToListAsync();
 
-        Assert.Equal(new[] { libre.Id, sinOrden.Id }.Order(), ids.Order());
+        Assert.Equal(new[] { libre.Id, sinOrden.Id }.Order(), ids.Order()); // la montada de esta prueba solo tiene LlantaActualId, sin asignación
     }
 }

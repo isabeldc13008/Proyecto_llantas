@@ -68,4 +68,11 @@ describe('Reencauche: nueva orden',()=>{
   http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);http.expectOne('/api/servicios-llanta/reencauche/envios').flush([]);await pending;
   expect(page.shipping()).toBeFalse();expect(page.message()).toContain('REE-1');
  });
+ it('el PDF del envío lista cada llanta con su estado y se puede generar',()=>{
+  const e:any={id:'e1',codigo:'REE-1',estado:'RECEPCION_PARCIAL',centro:'C',proveedor:'P',fechaSalida:'2026-12-20T12:00:00Z',remision:'R',transportador:null,total:2,
+   items:[{ordenId:'1',llanta:'LL-1',serial:'S1',estado:'CERRADA',fechaRecepcion:'2026-12-22T12:00:00Z'},{ordenId:'2',llanta:'LL-2',serial:null,estado:'ENVIADA'}]};
+  const rows=page.shipmentRows(e);
+  expect(rows[0].slice(1,4)).toEqual(['LL-1','S1','Reencauchada']);expect(rows[1].slice(2)).toEqual(['—','En reencauchadora','—']);
+  expect(()=>page.shipmentPdf(e)).not.toThrow();
+ });
 });
