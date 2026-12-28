@@ -26,6 +26,7 @@ import {
   stateLabel,
   typeLabel,
 } from './work-types';
+import { NeedsBoard } from './needs-board';
 interface Option {
   id: string;
   nombre: string;
@@ -39,6 +40,7 @@ interface Option {
     SingleSelectFilter,
     MountAssignmentEditor,
     MaintenanceReturn,
+    NeedsBoard,
   ],
   templateUrl: './scheduling-page.html',
   styleUrl: './scheduling-page.scss',
@@ -107,6 +109,7 @@ export class SchedulingPage implements OnInit {
   mountReason = '';
   mountPosition = '';
   mountDestination = '';
+  mountPositions = '';
   mountLoading = signal(false);
   private mountVersion = 0;
   readonly priorities = ['Baja', 'Media', 'Alta', 'Crítica'];
@@ -328,6 +331,8 @@ export class SchedulingPage implements OnInit {
       .sort((a, b) => b.count - a.count),
   );
   async ngOnInit() {
+    // Quien programa entra directo a lo que falta por programar.
+    if (this.canManage()) this.setTab('Pendiente');
     try {
       const [c, v, t, n] = await Promise.all([
         firstValueFrom(this.catalogs.all('centros', true)),
@@ -486,7 +491,7 @@ export class SchedulingPage implements OnInit {
   }
   openFromNeed(n: ScheduleNeed) {
     if (!this.canManage()) return;
-    if (n.origen === 'SOLICITUD') return this.openDismount(n);
+    if (n.origen === 'SOLICITUD') return this.openWork([n]);
     this.openNew();
     this.need = n;
     Object.assign(this.form, {
@@ -503,21 +508,58 @@ export class SchedulingPage implements OnInit {
     void this.loadVehicles(n.centroId);
     if (n.vehiculoId) void this.loadSelectedVehicle(n.vehiculoId);
   }
-  /** Desmontaje pedido por un reencauche aprobado: es un cambio individual sobre esa posición. */
-  private openDismount(n: ScheduleNeed) {
+  /** Cambio de las posiciones marcadas de un vehículo: una es cambio individual; varias, cambio de tendido. */
+  openWork(list: ScheduleNeed[]) {
+    if (!this.canManage() || !list.length) return;
+    // La necesidad que queda vinculada: primero el desmontaje aprobado, luego una alerta.
+    const rank = (n: ScheduleNeed) => ['SOLICITUD', 'ALERTA'].indexOf(n.origen) + 1 || 3;
+    const n = [...list].sort((a, b) => rank(a) - rank(b))[0];
+    const positions = new Map(list.map((x) => [x.posicionId ?? x.id, x.posicion ?? '—']));
     this.openMount();
     this.need = n;
     Object.assign(this.form, {
+      tipo: positions.size > 1 ? 'Cambio de juego' : 'Montaje',
       centroId: n.centroId,
-      prioridad: n.prioridad,
+      prioridad: list.some((x) => x.prioridad === 'Alta') ? 'Alta' : n.prioridad,
       origen: n.origen,
       origenEntidadId: n.id,
     });
-    this.mountReason = n.motivo.slice(0, 500);
+    this.mountReason = (
+      list.length === 1
+        ? n.motivo
+        : 'Posiciones ' + [...positions.values()].join(', ') + ': ' + n.motivo
+    ).slice(0, 500);
+    this.mountPositions = [...positions.values()].join(', ');
     this.mountPosition = n.posicionId ?? '';
-    this.mountDestination = 'Reencauche';
+    this.mountDestination = n.origen === 'SOLICITUD' ? 'Reencauche' : '';
     void this.loadVehicles(n.centroId);
     if (n.vehiculoId) void this.pickMountVehicle(n.vehiculoId);
+  }
+  /** Trabajo distinto a un cambio (reparación, rotación) sobre una necesidad. */
+  openOtherWork(n: ScheduleNeed) {
+    if (n.origen === 'SOLICITUD') return this.openWork([n]);
+    this.openFromNeed(n);
+  }
+  async discardAlerts(event: { ids: string[]; motivo: string }) {
+    if (this.saving()) return;
+    this.saving.set(true);
+    let done = 0;
+    let failure = '';
+    try {
+      for (const id of event.ids) {
+        await firstValueFrom(this.api.discardAlert(id, event.motivo));
+        done++;
+      }
+    } catch (e: unknown) {
+      failure = this.errorText(e, 'No fue posible descartar.');
+    } finally {
+      this.saving.set(false);
+    }
+    await this.saved(
+      failure
+        ? `Se descartaron ${done} de ${event.ids.length} alertas. ${failure}`
+        : `Se descartaron ${done} alertas.`,
+    );
   }
   edit(x: Schedule) {
     this.formError.set('');
@@ -891,6 +933,7 @@ export class SchedulingPage implements OnInit {
     this.mountRows = [];
     this.mountPosition = '';
     this.mountDestination = '';
+    this.mountPositions = '';
     this.mountReason = '';
     this.mountVehicle.set(null);
     this.mountModal.set(true);

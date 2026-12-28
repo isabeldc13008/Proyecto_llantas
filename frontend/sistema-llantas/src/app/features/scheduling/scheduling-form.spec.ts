@@ -342,23 +342,30 @@ describe('Formulario de Programación', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('form').textContent).toContain('Servicio caído');
   });
-  it('muestra las necesidades como tabla con sus columnas', () => {
+  it('agrupa las necesidades por vehículo y permite marcar posiciones', () => {
     c.modal.set(false);
-    c.needs.set([need]);
+    c.needs.set([need, { ...need, id: 'n2' }, { ...need, id: 'n3', posicionId: 'p2', posicion: 'P2' }]);
     c.setTab('Pendiente');
     c.loading.set(false);
     fixture.detectChanges();
-    const table = fixture.nativeElement.querySelector('.needs-table');
-    for (const text of [
-      'Tipo de trabajo',
-      'Prioridad',
-      'Técnico',
-      'Centro de trabajo',
-      'Sin asignar',
-      'Diferencia hombros',
-      'Programar',
-    ])
-      expect(table.textContent).toContain(text);
+    const board: HTMLElement = fixture.nativeElement.querySelector('app-needs-board');
+    expect(board.textContent).toContain('1 vehículos');
+    expect(board.textContent).toContain('2 posiciones');
+    board.querySelector<HTMLButtonElement>('.head')!.click();
+    fixture.detectChanges();
+    board.querySelector<HTMLInputElement>('thead input')!.click();
+    fixture.detectChanges();
+    expect(board.textContent).toContain('Programar cambio (2)');
+    expect(board.textContent).toContain('Descartar (3)');
+  });
+  it('programa varias posiciones como un cambio de tendido vinculado a la alerta', () => {
+    c.openWork([need, { ...need, id: 'n3', posicionId: 'p2', posicion: 'P2' }]);
+    http.expectOne((r) => r.url === '/api/operaciones/vehiculos').flush({ items: [] });
+    http.expectOne('/api/operaciones/vehiculos/v1').flush({ id: 'v1', centroId: 'c1' });
+    expect(c.mountModal()).toBeTrue();
+    expect(c.form.tipo).toBe('Cambio de juego');
+    expect(c.form.origen).toBe('ALERTA');
+    expect(c.mountPositions).toContain('P2');
   });
   it('actualiza la lista y el calendario al cambiar pestaña y búsqueda', () => {
     c.rows.set([
