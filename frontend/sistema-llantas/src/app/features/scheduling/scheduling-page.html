@@ -6,21 +6,7 @@
 @if(view()==='list'){
  <section class="schedule-list">
   @if(tab()==='Pendiente'){
-   @if(visibleNeeds().length){
-   <table class="needs-table">
-     <thead><tr><th>Fecha</th><th>Tipo de trabajo</th><th>Prioridad</th><th>Técnico</th><th>Centro de trabajo</th><th>Vehículo / posición / llanta</th><th>Origen</th><th>Motivo</th><th>Acción</th></tr></thead>
-     <tbody>@for(n of visibleNeeds();track n.id){<tr>
-       <td data-label="Fecha">{{n.fechaOrigen|date:'dd MMM'}}</td>
-       <td data-label="Tipo de trabajo">{{needWork(n.tipo)}}</td>
-       <td data-label="Prioridad">{{n.prioridad}}</td>
-       <td data-label="Técnico">Sin asignar</td>
-       <td data-label="Centro de trabajo">{{n.centro}}</td>
-       <td data-label="Vehículo">{{n.vehiculo}} · {{n.posicion||'Sin posición'}} · {{n.llanta||'Sin llanta'}}</td>
-       <td data-label="Origen">{{originLabel(n.origen)}}</td>
-       <td data-label="Motivo">{{n.motivo}}</td>
-       <td data-label="Acción">@if(n.puedeProgramar===false){<small>Lo programa {{n.centro}}</small>}@else if(canManage()){<button type="button" (click)="openFromNeed(n)">Programar</button>}</td>
-     </tr>}</tbody>
-   </table>}@else{<p class="empty">No hay necesidades sin programar.</p>}
+   <app-needs-board [needs]="visibleNeeds()" [canManage]="canManage()" [busy]="saving()" (program)="openWork($event)" (other)="openOtherWork($event)" (discard)="discardAlerts($event)"/>
   }@else{
    @for(x of visibleRows();track x.id){
    <article [class.overlap]="x.tieneSolapamiento">
@@ -151,7 +137,7 @@
     <button [attr.aria-pressed]="form.tipo==='Cambio de juego'" (click)="setMountKind('Cambio de juego')"><b>Cambio de tendido</b><span>Reemplaza varias o todas las llantas del vehículo.</span></button>
   </div>
 }
-@if(mountStep()===2){<app-mount-assignment [vehicle]="mountVehicle()" [(value)]="mountRows" [individual]="form.tipo!=='Cambio de juego'" [initialPosition]="mountPosition" [initialDestination]="mountDestination" [destinations]="true" [centers]="centers()" [allowTransfer]="false"/>}
+@if(mountStep()===2){@if(mountPositions){<p class="sf-hint">Posiciones marcadas: <b>{{mountPositions}}</b></p>}<app-mount-assignment [vehicle]="mountVehicle()" [(value)]="mountRows" [individual]="form.tipo!=='Cambio de juego'" [initialPosition]="mountPosition" [initialDestination]="mountDestination" [destinations]="true" [centers]="centers()" [allowTransfer]="false"/>}
 @if(mountStep()===3){
   <div class="sf-grid">
     <div><p class="sf-hint" style="margin-bottom:.4rem">Centro: <b>{{mountVehicle()?.centro}}</b></p></div>
