@@ -22,3 +22,19 @@ describe('Disposición final: evaluación técnica',()=>{
  it('no envía una evaluación sin concepto',async()=>{spyOn(window,'prompt').and.returnValue('   ');await page.evaluate(orden(),true);http.expectNone('/api/servicios-llanta/o1/evaluar-disposicion');expect(page.message()).toContain('obligatorio');});
  it('cuenta retornadas como cerradas',()=>{page.orders.set([{...orden(),estado:'RETORNADA_INVENTARIO'},orden()]);expect(page.activeCount()).toBe(1);expect(page.closedCount()).toBe(1);});
 });
+
+describe('Reencauche: nueva orden',()=>{
+ let page:ServiceWorkflowPage;let http:HttpTestingController;
+ beforeEach(()=>{
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:ActivatedRoute,useValue:{snapshot:{data:{serviceType:'Reencauche'}}}}]});
+  page=TestBed.runInInjectionContext(()=>new ServiceWorkflowPage());http=TestBed.inject(HttpTestingController);
+  page.tires.set([{id:'t1',codigo:'LL-1',serial:'MARCA-111'},{id:'t2',codigo:'LL-2',serial:'MARCA-222'}]);
+ });
+ afterEach(()=>http.verify());
+ it('busca por marcación y selecciona la coincidencia',()=>{page.openModal();page.onSearch('222');expect(page.visibleTires().map(t=>t.id)).toEqual(['t2']);expect(page.form.llantaId).toBe('t2');});
+ it('muestra el error dentro del recuadro y lo deja abierto',async()=>{
+  page.openModal();const pending=page.create();
+  http.expectOne('/api/servicios-llanta').flush({},{status:409,statusText:'Conflict'});await pending;
+  expect(page.modal()).toBeTrue();expect(page.formError()).toContain('No fue posible');expect(page.saving()).toBeFalse();
+ });
+});
