@@ -1,5 +1,5 @@
 ﻿import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -7,6 +7,7 @@ import { jsPDF } from 'jspdf';
 
 import { DispositionLots } from './disposition-lots';
 import { TiresApi } from '../../core/services/tires-api';
+import { SingleSelectFilter } from '../../shared/single-select-filter';
 
 interface Order {
   id: string;
@@ -40,7 +41,7 @@ interface Provider {
 
 @Component({
   selector: 'app-service-workflow',
-  imports: [FormsModule, DispositionLots],
+  imports: [FormsModule, DispositionLots, SingleSelectFilter],
   template: `
 <main class="service-page disposition-page">
   <header class="service-hero">
@@ -192,44 +193,41 @@ interface Provider {
   </section>
 
   @if (modal()) {
-    <div class="overlay">
-      <form (ngSubmit)="create()">
+    <div class="overlay new-order-overlay">
+      <form (ngSubmit)="create()" (keydown.enter)="preventEnter($event)">
         <header>
-          <h2>Nueva orden de {{ title() }}</h2>
-          <button type="button" (click)="modal.set(false)">×</button>
+          <div>
+            <h2>Nueva orden de {{ title() }}</h2>
+            <p>Elige la llanta y, si ya lo sabes, el proveedor.</p>
+          </div>
+          <button type="button" aria-label="Cerrar" (click)="modal.set(false)">×</button>
         </header>
 
-        @if (type === 'Reencauche') {
-          <label>
-            Buscar por marcación o código
-            <input name="search" [ngModel]="search()" (ngModelChange)="onSearch($event)" autocomplete="off" />
-          </label>
+        <app-single-select-filter
+          label="Llanta"
+          placeholder="Buscar por marcación o código"
+          [options]="tireOptions()"
+          [value]="form.llantaId"
+          (valueChange)="form.llantaId = $event"
+          [searchOpen]="true"
+          [clearable]="false"
+          [maxOptions]="100"
+        />
+
+        <app-single-select-filter
+          [label]="type === 'DisposicionFinal' ? 'Empresa receptora' : 'Proveedor'"
+          placeholder="Elegir proveedor"
+          [options]="providerOptions()"
+          [value]="form.proveedorId"
+          (valueChange)="selectProvider($event)"
+          [searchOpen]="true"
+        />
+        @if (type === 'Reencauche' && !form.proveedorId) {
+          <p class="hint">Puedes guardar sin proveedor, pero la orden no se podrá enviar.</p>
         }
-
-        <label>
-          Llanta
-          <select name="tire" [(ngModel)]="form.llantaId" required>
-            @for (t of visibleTires(); track t.id) {
-              <option [value]="t.id">
-                {{ t.serial ? t.serial + ' · ' : '' }}{{ t.codigo }} · {{ t.centro }} · {{ t.estado }}
-              </option>
-            }
-          </select>
-        </label>
-
-        @if (!visibleTires().length) {
-          <p role="status">No hay llantas disponibles para esta orden.</p>
+        @if (!providers().length) {
+          <p class="hint">No hay proveedores registrados para este servicio. Se crean en Catálogos.</p>
         }
-
-        <label>
-          {{ type === 'DisposicionFinal' ? 'Empresa receptora' : 'Proveedor' }}
-          <select name="provider" [(ngModel)]="form.proveedorId" (ngModelChange)="onProveedorChange()">
-            <option value="">Pendiente</option>
-            @for (p of providers(); track p.id) {
-              <option [value]="p.id">{{ p.nombre }}</option>
-            }
-          </select>
-        </label>
 
         @if (type === 'Reencauche' && bandasProveedor().length > 0) {
           <label>
@@ -244,24 +242,24 @@ interface Provider {
         }
 
         <label>
-          Observaciones
+          Observaciones (opcional)
           <textarea name="notes" [(ngModel)]="form.observaciones"></textarea>
         </label>
 
         @if (formError()) {
-          <p role="alert" style="color:#b33119;font-weight:700">{{ formError() }}</p>
+          <p class="form-error" role="alert">{{ formError() }}</p>
         }
 
         <footer>
-          <button type="button" (click)="modal.set(false)">Cancelar</button>
-          <button class="primary" [disabled]="saving() || !form.llantaId">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+          <button type="button" class="cancel" (click)="modal.set(false)">Cancelar</button>
+          <button class="save" [disabled]="saving() || !form.llantaId">{{ saving() ? 'Guardando…' : 'Guardar orden' }}</button>
         </footer>
       </form>
     </div>
   }
 </main>
   `,
-  styleUrls: ['./service-workflow-page.scss']
+  styleUrls: ['./service-workflow-page.scss', './new-order-modal.scss']
 })
 export class ServiceWorkflowPage implements OnInit {
   private http = inject(HttpClient);
@@ -275,7 +273,6 @@ export class ServiceWorkflowPage implements OnInit {
   message = signal('');
   formError = signal('');
   saving = signal(false);
-  search = signal('');
 
   type = this.route.snapshot.data['serviceType'] as string;
 
@@ -301,21 +298,27 @@ export class ServiceWorkflowPage implements OnInit {
     this.form.banda = '';
   }
 
-  visibleTires() {
-    const text = this.search().trim().toLowerCase();
-    return text
-      ? this.tires().filter(t => `${t.serial ?? ''} ${t.codigo}`.toLowerCase().includes(text))
-      : this.tires();
+  tireOptions = computed(() =>
+    this.tires().map(t => ({
+      value: t.id as string,
+      label: [t.serial, t.codigo, t.centro, t.estado].filter(Boolean).join(' · ')
+    }))
+  );
+
+  providerOptions = computed(() => this.providers().map(p => ({ value: p.id, label: p.nombre })));
+
+  selectProvider(id: string) {
+    this.form.proveedorId = id;
+    this.onProveedorChange();
   }
 
-  onSearch(value: string) {
-    this.search.set(value);
-    this.form.llantaId = this.visibleTires()[0]?.id ?? '';
+  preventEnter(event: Event) {
+    // Enter al buscar no debe guardar la orden.
+    if ((event.target as HTMLElement).tagName === 'INPUT') event.preventDefault();
   }
 
   openModal() {
     this.formError.set('');
-    this.onSearch('');
     this.modal.set(true);
   }
 

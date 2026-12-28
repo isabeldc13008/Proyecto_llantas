@@ -66,7 +66,7 @@ import { MultiSelectOption } from './multi-select-filter';
           /></label>
         }
         <div class="options">
-          @for (option of filtered(); track option.value) {
+          @for (option of shown(); track option.value) {
             <label [class.selected]="value === option.value"
               ><input
                 type="radio"
@@ -77,6 +77,9 @@ import { MultiSelectOption } from './multi-select-filter';
             >
           } @empty {
             <p>{{ emptyMessage() }}</p>
+          }
+          @if (filtered().length > shown().length) {
+            <p>Se muestran {{ shown().length }} de {{ filtered().length }}. Escribe para afinar.</p>
           }
         </div>
       </section>
@@ -95,6 +98,10 @@ export class SingleSelectFilter {
   @Input() clearable = true;
   /** El padre filtra en el servidor: no filtrar aquí y reiniciar la búsqueda al cerrar. */
   @Input() serverSearch = false;
+  /** Muestra el campo de búsqueda al abrir, sin pulsar «Buscar». */
+  @Input() searchOpen = false;
+  /** Máximo de opciones dibujadas a la vez, para listas muy largas. */
+  @Input() maxOptions = Number.MAX_SAFE_INTEGER;
   @Output() valueChange = new EventEmitter<string>();
   @Output() searchChange = new EventEmitter<string>();
   open = signal(false);
@@ -111,12 +118,15 @@ export class SingleSelectFilter {
       ? this.options.filter((x) => x.label.toLocaleLowerCase('es').includes(term))
       : this.options;
   }
+  shown() {
+    return this.filtered().slice(0, this.maxOptions);
+  }
   toggle(e?: Event) {
     e?.stopPropagation();
     if (this.disabled) return;
     if (this.open()) this.close();
     else {
-      this.searchVisible.set(false);
+      this.searchVisible.set(this.searchOpen);
       this.open.set(true);
     }
   }

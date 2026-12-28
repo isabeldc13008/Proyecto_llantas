@@ -31,9 +31,9 @@ describe('Reencauche: nueva orden',()=>{
   page.tires.set([{id:'t1',codigo:'LL-1',serial:'MARCA-111'},{id:'t2',codigo:'LL-2',serial:'MARCA-222'}]);
  });
  afterEach(()=>http.verify());
- it('busca por marcación y selecciona la coincidencia',()=>{page.openModal();page.onSearch('222');expect(page.visibleTires().map(t=>t.id)).toEqual(['t2']);expect(page.form.llantaId).toBe('t2');});
+ it('ofrece la marcación en el texto que se busca',()=>{expect(page.tireOptions().map(o=>o.label)).toEqual(['MARCA-111 · LL-1','MARCA-222 · LL-2']);});
  it('muestra el error dentro del recuadro y lo deja abierto',async()=>{
-  page.openModal();const pending=page.create();
+  page.openModal();page.form.llantaId='t1';const pending=page.create();
   http.expectOne('/api/servicios-llanta').flush({},{status:409,statusText:'Conflict'});await pending;
   expect(page.modal()).toBeTrue();expect(page.formError()).toContain('No fue posible');expect(page.saving()).toBeFalse();
  });
