@@ -105,6 +105,7 @@ export class SchedulingPage implements OnInit {
   mountVehicle = signal<VehicleDetail | null>(null);
   mountRows: MountAssignment[] = [];
   mountReason = '';
+  mountPosition = '';
   mountLoading = signal(false);
   private mountVersion = 0;
   readonly priorities = ['Baja', 'Media', 'Alta', 'Crítica'];
@@ -484,6 +485,7 @@ export class SchedulingPage implements OnInit {
   }
   openFromNeed(n: ScheduleNeed) {
     if (!this.canManage()) return;
+    if (n.origen === 'SOLICITUD') return this.openDismount(n);
     this.openNew();
     this.need = n;
     Object.assign(this.form, {
@@ -499,6 +501,21 @@ export class SchedulingPage implements OnInit {
     });
     void this.loadVehicles(n.centroId);
     if (n.vehiculoId) void this.loadSelectedVehicle(n.vehiculoId);
+  }
+  /** Desmontaje pedido por un reencauche aprobado: es un cambio individual sobre esa posición. */
+  private openDismount(n: ScheduleNeed) {
+    this.openMount();
+    this.need = n;
+    Object.assign(this.form, {
+      centroId: n.centroId,
+      prioridad: n.prioridad,
+      origen: n.origen,
+      origenEntidadId: n.id,
+    });
+    this.mountReason = n.motivo.slice(0, 500);
+    this.mountPosition = n.posicionId ?? '';
+    void this.loadVehicles(n.centroId);
+    if (n.vehiculoId) void this.pickMountVehicle(n.vehiculoId);
   }
   edit(x: Schedule) {
     this.formError.set('');
@@ -870,6 +887,7 @@ export class SchedulingPage implements OnInit {
     this.form.tipo = 'Montaje';
     this.mountStep.set(1);
     this.mountRows = [];
+    this.mountPosition = '';
     this.mountReason = '';
     this.mountVehicle.set(null);
     this.mountModal.set(true);

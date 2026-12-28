@@ -10,7 +10,9 @@ public sealed partial class OperacionService
   var ids=rows.Select(s=>s.Id).ToArray();var targets=rows.Select(s=>s.PosicionDestinoId).ToHashSet();var retirementTargets=new HashSet<Guid>();
   foreach(var s in rows){var d=RevisionPosicionMontaje.Destino(s);RevisionPosicionMontaje.ValidarDestino(d,s.LlantaDesplazadaId.HasValue);
    if(!s.LlantaDesplazadaId.HasValue)continue;
-   if(await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==s.LlantaDesplazadaId&&!new[]{"CERRADA","RECHAZADA","RETORNADA_INVENTARIO"}.Contains(o.Estado),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
+   if(await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==s.LlantaDesplazadaId&&!new[]{"CERRADA","RECHAZADA","RETORNADA_INVENTARIO"}.Contains(o.Estado)
+    // Un reencauche aprobado y sin enviar solo espera el desmontaje: la llanta puede salir a Inventario.
+    &&!(d.Tipo=="Inventario"&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA"),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
    if(d.Tipo=="Traslado"&&(!scope.Autoriza(d.CentroId!.Value)||d.CentroId==s.CentroId||!await db.Centros.AnyAsync(c=>c.Id==d.CentroId&&c.Activo,ct)))throw new ValidacionException("Centro destino inactivo, igual al origen o no autorizado.");
    if(d.Tipo=="Posicion"){
     if(targets.Contains(d.PosicionId)||!retirementTargets.Add(d.PosicionId!.Value))throw new ValidacionException("Destino de retirada repetido o reservado para una entrante del mismo trabajo.");
