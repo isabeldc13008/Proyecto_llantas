@@ -40,7 +40,33 @@ public sealed class DashboardService(LlantasDbContext db,ILogger<DashboardServic
   var total=await tires.CountAsync(ct);var other=Math.Max(0,total-mounted-available-repair-retread);
   var pendientes=await OpcionalAsync("pendientes",()=>PendientesAsync(allowed,ct),ct);
   var menorProfundidad=await OpcionalAsync("menor profundidad",()=>MenorProfundidadAsync(allowed,ct),ct);
-  return new(new(total,mounted,available,attentionCount,inspectionsOverdue,incomplete,repair,retread,disposal,pending),attention.OrderBy(x=>x.Prioridad=="CRITICA"?0:x.Prioridad=="ALTA"?1:2).Take(8).ToList(),today,new(controlled,complete,incomplete,vehiclesAlert,controlled>0?Math.Round(complete*100m/controlled,1):null),new(mounted,available,repair,retread,other),centers,pendientes,menorProfundidad);
+  var inspecciones=await OpcionalAsync("inspecciones",()=>InspeccionesAsync(allowed,vehicles,now,ct),ct);
+  return new(new(total,mounted,available,attentionCount,inspectionsOverdue,incomplete,repair,retread,disposal,pending),attention.OrderBy(x=>x.Prioridad=="CRITICA"?0:x.Prioridad=="ALTA"?1:2).Take(8).ToList(),today,new(controlled,complete,incomplete,vehiclesAlert,controlled>0?Math.Round(complete*100m/controlled,1):null),new(mounted,available,repair,retread,other),centers,pendientes,menorProfundidad,inspecciones);
+ }
+
+ // Consultas planas y el cruce en memoria: las subconsultas por vehículo agotan el tiempo de espera.
+ private async Task<DashboardInspeccionesDto> InspeccionesAsync(List<Guid> allowed,IQueryable<Vehiculo> vehicles,DateTimeOffset now,CancellationToken ct)
+ {
+  var limite=now.AddDays(-30);var semana=now.AddDays(-7);var anterior=now.AddDays(-14);
+  var finalizadas=db.Inspecciones.AsNoTracking().Where(i=>i.Activo&&i.Estado==EstadoInspeccion.Finalizada&&allowed.Contains(i.CentroId));
+  var recientes=await finalizadas.CountAsync(i=>i.FechaCreacion>=semana,ct);
+  var previas=await finalizadas.CountAsync(i=>i.FechaCreacion>=anterior&&i.FechaCreacion<semana,ct);
+
+  var flota=await vehicles.Select(v=>new{v.Id,v.NumeroInterno,v.Placa,Centro=v.Centro.Nombre}).ToListAsync(ct);
+  var ultimas=await db.Inspecciones.AsNoTracking().Where(i=>i.Activo&&i.Estado==EstadoInspeccion.Finalizada&&vehicles.Any(v=>v.Id==i.VehiculoId))
+   .GroupBy(i=>i.VehiculoId).Select(g=>new{VehiculoId=g.Key,Fecha=g.Max(i=>i.FechaCreacion)}).ToDictionaryAsync(x=>x.VehiculoId,x=>x.Fecha,ct);
+  var sinInspeccion=flota.Select(v=>new DashboardSinInspeccionDto(v.NumeroInterno,v.Placa,v.Centro,ultimas.TryGetValue(v.Id,out var fecha)?fecha:null))
+   .Where(v=>v.UltimaInspeccion==null||v.UltimaInspeccion<limite).OrderBy(v=>v.UltimaInspeccion).ThenBy(v=>v.Placa).ToList();
+
+  // Cuenta cada llanta una vez, con la recomendación de su inspección más reciente.
+  var detalles=await db.InspeccionesDetalle.AsNoTracking()
+   .Where(d=>d.LlantaId!=null&&d.RecomendacionId!=null&&d.Inspeccion.Activo&&d.Inspeccion.Estado==EstadoInspeccion.Finalizada&&d.Inspeccion.FechaCreacion>=limite&&allowed.Contains(d.Inspeccion.CentroId))
+   .Select(d=>new{d.LlantaId,d.Inspeccion.FechaCreacion,d.Recomendacion!.Nombre,d.Recomendacion.EsCandidataReencauche}).ToListAsync(ct);
+  var recomendaciones=detalles.GroupBy(d=>d.LlantaId).Select(g=>g.OrderByDescending(d=>d.FechaCreacion).First())
+   .GroupBy(d=>new{d.Nombre,d.EsCandidataReencauche}).Select(g=>new DashboardRecomendacionDto(g.Key.Nombre,g.Count(),g.Key.EsCandidataReencauche))
+   .OrderByDescending(r=>r.Llantas).ThenBy(r=>r.Nombre).Take(5).ToList();
+
+  return new(recientes,previas,flota.Count,sinInspeccion.Count,recomendaciones,sinInspeccion.Take(5).ToList());
  }
 
  // Una sección secundaria que falle queda en el registro y no tumba el tablero completo.
