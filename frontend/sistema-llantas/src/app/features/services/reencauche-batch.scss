@@ -13,3 +13,18 @@
 .disposition-page .receive-row legend{font-weight:800;padding:0 .3rem}
 .disposition-page .receive-row select,.disposition-page .receive-row input{min-height:42px;width:100%;box-sizing:border-box;padding:0 .7rem;border:1.5px solid #9aaab3;border-radius:8px;font-size:16px;background:#fff}
 .disposition-page .all-ok{justify-self:start;border:0;background:none;color:var(--ed-green);font-weight:800;text-decoration:underline;cursor:pointer;padding:.25rem 0}
+.disposition-page .new-shipment{justify-self:start;min-height:42px;margin:0 0 .75rem;padding:0 1rem;border:0;border-radius:10px;background:var(--ed-green);color:#fff;font-weight:800;cursor:pointer}
+.disposition-page .shipments{margin-bottom:1rem}
+.disposition-page .shipment{margin:0 0 .6rem;padding:.8rem 1rem;border:1.5px solid #c5d1d6;border-radius:12px;background:#fff}
+.disposition-page .shipment header{display:flex;justify-content:space-between;gap:.5rem;align-items:center}
+.disposition-page .shipment p{margin:.3rem 0;font-size:.85rem}
+.disposition-page .shipment .tag{padding:.2rem .6rem;border-radius:999px;background:#fff6d8;font-size:.75rem;font-weight:800}
+.disposition-page .shipment .tag.done{background:#e3fbe3}
+.disposition-page .shipment ul{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0;padding:0;list-style:none}
+.disposition-page .shipment li{padding:.3rem .6rem;border:1px solid #d9e1e5;border-radius:8px;font-size:.8rem;font-weight:700}
+.disposition-page .shipment li small{display:inline;font-weight:400}
+.disposition-page .shipment button{min-height:40px;padding:0 .9rem;border:1.5px solid var(--ed-green);border-radius:8px;background:#fff;color:var(--ed-green);font-weight:800;cursor:pointer}
+.disposition-page .ship-tires{max-height:11rem;overflow:auto}
+.disposition-page .ship-tires label{display:flex;flex-direction:row;gap:.5rem;align-items:center}
+.disposition-page .ship-tires input{width:20px;height:20px;min-height:0;accent-color:var(--ed-green)}
+.disposition-page.service-page form input[type=date],.disposition-page .new-order-overlay label input[type=text]{min-height:42px;padding:0 .7rem;border:1.5px solid #9aaab3;border-radius:8px;font-size:16px}

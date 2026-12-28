@@ -63,6 +63,40 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
     }
 
     [Fact]
+    public async Task EnviaPorCentroYElEnvioSeCierraCuandoLlegaLaUltima()
+    {
+        var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "administrador", password = "admin123" });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<Sesion>())!.AccessToken);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        var disponibles = await SistemaLlantas.Infrastructure.Services.ElegibilidadReencauche.Consulta(db).AsNoTracking().ToListAsync();
+        var grupo = disponibles.GroupBy(x => x.CentroId).First(x => x.Count() >= 2).Take(2).ToList();
+        var proveedor = new ProveedorServicio { Codigo = "EN-" + Guid.NewGuid().ToString("N")[..6], Nombre = "Envios QA " + Guid.NewGuid().ToString("N")[..6], Tipo = "Reencauche" };
+        var ordenes = grupo.Select(t => new OrdenServicioLlanta { Tipo = TipoServicioLlanta.Reencauche, Estado = "APROBADA", LlantaId = t.Id, CentroOrigenId = t.CentroId, Motivo = "QA", Solicitante = "qa", Elegible = true }).ToList();
+        db.Add(proveedor); db.AddRange(ordenes);
+        await db.SaveChangesAsync();
+
+        var envio = await client.PostAsJsonAsync("/api/servicios-llanta/reencauche/envios", new { ordenIds = ordenes.Select(x => x.Id), centroOrigenId = grupo[0].CentroId, proveedorId = proveedor.Id, fechaSalida = DateTimeOffset.UtcNow, remision = "R-77", transportador = "Transportes QA", idempotencyKey = Guid.NewGuid().ToString() });
+        Assert.True(envio.IsSuccessStatusCode, await envio.Content.ReadAsStringAsync());
+
+        async Task<string> Estado() => (await db.LotesEnvioReparacion.AsNoTracking().SingleAsync(l => l.Ordenes.Any(o => o.Id == ordenes[0].Id))).Estado;
+        async Task Recibir(Guid id)
+        {
+            Assert.True((await client.PostAsJsonAsync($"/api/servicios-llanta/{id}/recibir", new { })).IsSuccessStatusCode);
+            var cierre = await client.PostAsJsonAsync($"/api/servicios-llanta/{id}/cerrar", new { aceptada = true });
+            Assert.True(cierre.IsSuccessStatusCode, await cierre.Content.ReadAsStringAsync());
+        }
+        await Recibir(ordenes[0].Id);
+        Assert.Equal("RECEPCION_PARCIAL", await Estado());
+        await Recibir(ordenes[1].Id);
+        Assert.Equal("CERRADO", await Estado());
+        var reparaciones = await client.GetStringAsync("/api/servicios-llanta/reparaciones/lotes");
+        Assert.DoesNotContain("REE-", reparaciones);
+        Assert.Contains("R-77", await client.GetStringAsync("/api/servicios-llanta/reencauche/envios"));
+    }
+
+    [Fact]
     public async Task SoloOfreceDisponiblesYRetiradasSinOrden()
     {
         _ = factory.CreateClient();

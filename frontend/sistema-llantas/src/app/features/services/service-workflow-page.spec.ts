@@ -42,7 +42,7 @@ describe('Reencauche: nueva orden',()=>{
   expect(page.canAssignProvider(order)).toBeTrue();expect(page.canAssignProvider({...order,estado:'ENVIADA'})).toBeFalse();
   page.openProvider(order);page.assignedProvider.set('p1');const pending=page.saveProvider();
   const request=http.expectOne('/api/servicios-llanta/o9/proveedor');expect(request.request.body).toEqual({proveedorId:'p1'});request.flush(null);
-  await Promise.resolve();http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);await pending;
+  await Promise.resolve();http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);http.expectOne('/api/servicios-llanta/reencauche/envios').flush([]);await pending;
   expect(page.assigning()).toBeNull();
  });
  it('en lote solo toma lo seleccionado que se ve y recibe cada llanta según su resultado',async()=>{
@@ -55,6 +55,17 @@ describe('Reencauche: nueva orden',()=>{
   const pending=page.saveReceive();
   http.expectOne('/api/servicios-llanta/1/recibir').flush({});await Promise.resolve();await Promise.resolve();
   const close=http.expectOne('/api/servicios-llanta/1/cerrar');expect(close.request.body.aceptada).toBeTrue();close.flush({});
-  await new Promise(r=>setTimeout(r));http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);await pending;
+  await new Promise(r=>setTimeout(r));http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);http.expectOne('/api/servicios-llanta/reencauche/envios').flush([]);await pending;
+ });
+ it('crea un envío solo con las llantas aprobadas del centro elegido',async()=>{
+  const o=(id:string,centroId:string,estado='APROBADA')=>({id,tipo:'Reencauche',estado,llanta:'LL-'+id,centroId,centro:centroId,elegible:true,proveedorId:'p1'} as any);
+  page.orders.set([o('1','a'),o('2','a'),o('3','b'),o('4','a','ENVIADA')]);
+  page.openShipment();page.toggleShipTire('2');page.shipment.remision=' R-1 ';
+  const pending=page.saveShipment();
+  const post=http.expectOne('/api/servicios-llanta/reencauche/envios');
+  expect(post.request.body.ordenIds).toEqual(['1']);expect(post.request.body.centroOrigenId).toBe('a');expect(post.request.body.remision).toBe('R-1');
+  post.flush({codigo:'REE-1'});await new Promise(r=>setTimeout(r));
+  http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);http.expectOne('/api/servicios-llanta/reencauche/envios').flush([]);await pending;
+  expect(page.shipping()).toBeFalse();expect(page.message()).toContain('REE-1');
  });
 });

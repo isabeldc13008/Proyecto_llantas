@@ -49,6 +49,19 @@ interface ReceiveRow {
   motivo: string;
 }
 
+interface Shipment {
+  id: string;
+  codigo: string;
+  estado: string;
+  centro: string;
+  proveedor: string;
+  fechaSalida: string;
+  remision: string | null;
+  transportador: string | null;
+  total: number;
+  items: { ordenId: string; llanta: string; estado: string }[];
+}
+
 interface Provider {
   id: string;
   codigo: string;
@@ -91,6 +104,36 @@ interface Provider {
     />
   }
 
+  @if (batch && shipments().length) {
+    <section class="workflow-panel shipments" aria-label="Envíos a reencauche">
+      <div class="workflow-toolbar">
+        <div>
+          <p>ENVÍOS POR CENTRO</p>
+          <h2>Envíos y recibidos</h2>
+        </div>
+        <span>{{ shipments().length }} envíos</span>
+      </div>
+      @for (e of shipments(); track e.id) {
+        <article class="shipment">
+          <header>
+            <b>{{ e.codigo }}</b>
+            <span class="tag" [class.done]="e.estado === 'CERRADO'">{{ shipmentLabel(e.estado) }}</span>
+          </header>
+          <p>{{ e.centro }} → {{ e.proveedor }} · {{ day(e.fechaSalida) }}</p>
+          <p>Remisión: {{ e.remision || '—' }} · Transportador: {{ e.transportador || '—' }}</p>
+          <ul>
+            @for (i of e.items; track i.ordenId) {
+              <li>{{ i.llanta }} <small>{{ stateLabel(i.estado) }}</small></li>
+            }
+          </ul>
+          @if (pendingOf(e).length) {
+            <button type="button" (click)="openReceive(pendingOf(e))">Recibir ({{ pendingOf(e).length }} de {{ e.total }} pendientes)</button>
+          }
+        </article>
+      }
+    </section>
+  }
+
   <section class="workflow-panel">
     <div class="workflow-toolbar">
       <div>
@@ -99,6 +142,10 @@ interface Provider {
       </div>
       <span>{{ visibleOrders().length }} resultados</span>
     </div>
+
+    @if (batch && shipCentres().length) {
+      <button type="button" class="new-shipment" (click)="openShipment()">Nuevo envío por centro</button>
+    }
 
     <div class="filters">
       <div class="chips" role="group" aria-label="Filtrar por estado">
@@ -118,7 +165,7 @@ interface Provider {
           @if (bulkApprove().length) { <button type="button" [disabled]="saving()" (click)="approveSelected()">Aprobar ({{ bulkApprove().length }})</button> }
           @if (bulkApprove().length) { <button type="button" [disabled]="saving()" (click)="rejectSelected()">Rechazar ({{ bulkApprove().length }})</button> }
           @if (bulkProvider().length) { <button type="button" [disabled]="saving()" (click)="openProvider(bulkProvider())">Asignar proveedor ({{ bulkProvider().length }})</button> }
-          @if (bulkSend().length) { <button type="button" class="main" [disabled]="saving()" (click)="sendSelected()">Enviar ({{ bulkSend().length }})</button> }
+          @if (bulkSend().length) { <button type="button" class="main" [disabled]="saving()" (click)="openShipment(bulkSend())">Enviar ({{ bulkSend().length }})</button> }
           @if (bulkReceive().length) { <button type="button" class="main" [disabled]="saving()" (click)="openReceive(bulkReceive())">Recibir ({{ bulkReceive().length }})</button> }
         }
       </div>
@@ -205,7 +252,7 @@ interface Provider {
                   x.tipo !== 'DisposicionFinal' &&
                   x.estado === 'APROBADA'
                 ) {
-                  <button (click)="send(x)">Enviar</button>
+                  <button (click)="batch ? openShipment([x]) : send(x)">Enviar</button>
                 }
 
                 @if (batch && canReceive(x)) {
@@ -250,6 +297,60 @@ interface Provider {
       </table>
     </div>
   </section>
+
+  @if (shipping()) {
+    <div class="overlay new-order-overlay">
+      <form (ngSubmit)="saveShipment()" (keydown.enter)="preventEnter($event)">
+        <header>
+          <div>
+            <h2>Nuevo envío a reencauche</h2>
+            <p>Cada envío sale de un solo centro.</p>
+          </div>
+          <button type="button" aria-label="Cerrar" (click)="shipping.set(false)">×</button>
+        </header>
+
+        <label>
+          Centro
+          <select name="centro" [value]="shipCentre()" (change)="selectCentre($any($event.target).value)">
+            @for (c of shipCentres(); track c.id) {
+              <option [value]="c.id" [selected]="c.id === shipCentre()">{{ c.name }} ({{ c.count }} por enviar)</option>
+            }
+          </select>
+        </label>
+
+        <app-single-select-filter
+          label="Reencauchadora"
+          placeholder="Elegir reencauchadora"
+          [options]="providerOptions()"
+          [value]="shipment.proveedorId"
+          (valueChange)="shipment.proveedorId = $event"
+          [searchOpen]="true"
+          [clearable]="false"
+        />
+
+        <fieldset class="receive-row ship-tires">
+          <legend>Llantas ({{ shipIds().size }} de {{ shipTires().length }})</legend>
+          @for (x of shipTires(); track x.id) {
+            <label><input type="checkbox" [checked]="shipIds().has(x.id)" (change)="toggleShipTire(x.id)"> {{ x.llanta }}</label>
+          }
+        </fieldset>
+
+        <label>Fecha de salida <input type="date" name="fecha" required [(ngModel)]="shipment.fecha"></label>
+        <label>Remisión <input type="text" name="remision" maxlength="80" [(ngModel)]="shipment.remision"></label>
+        <label>Transportador <input type="text" name="transportador" maxlength="120" [(ngModel)]="shipment.transportador"></label>
+        <label>Observaciones (opcional) <textarea name="obs" maxlength="500" [(ngModel)]="shipment.observaciones"></textarea></label>
+
+        @if (formError()) {
+          <p class="form-error" role="alert">{{ formError() }}</p>
+        }
+
+        <footer>
+          <button type="button" class="cancel" (click)="shipping.set(false)">Cancelar</button>
+          <button class="save" [disabled]="saving()">{{ saving() ? 'Enviando…' : 'Enviar ' + shipIds().size }}</button>
+        </footer>
+      </form>
+    </div>
+  }
 
   @if (receiving().length) {
     <div class="overlay new-order-overlay">
@@ -528,10 +629,105 @@ export class ServiceWorkflowPage implements OnInit {
     await this.runBatch(this.bulkApprove(), 'rechazadas', x => this.post(x, 'rechazar', { motivo }));
   }
 
-  sendSelected() {
-    const orders = this.bulkSend();
-    if (!confirm(`¿Enviar ${orders.length} llanta(s) a reencauche?`)) return Promise.resolve();
-    return this.runBatch(orders, 'enviadas', x => this.post(x, 'enviar'));
+  shipments = signal<Shipment[]>([]);
+  shipping = signal(false);
+  shipCentre = signal('');
+  shipIds = signal<ReadonlySet<string>>(new Set());
+  shipment = { proveedorId: '', fecha: '', remision: '', transportador: '', observaciones: '', key: '' };
+
+  private readyToShip = computed(() => this.orders().filter(x => x.estado === 'APROBADA' && x.elegible));
+  shipTires = computed(() => this.readyToShip().filter(x => x.centroId === this.shipCentre()));
+  shipCentres = computed(() => {
+    const centres = new Map<string, { id: string; name: string; count: number }>();
+    for (const x of this.readyToShip()) {
+      const c = centres.get(x.centroId) ?? { id: x.centroId, name: x.centro, count: 0 };
+      c.count++;
+      centres.set(x.centroId, c);
+    }
+    return [...centres.values()];
+  });
+
+  openShipment(preselected: Order[] = []) {
+    const centre = preselected[0]?.centroId ?? this.shipCentres()[0]?.id ?? '';
+    this.selectCentre(centre);
+    const chosen = preselected.filter(x => x.centroId === centre);
+    if (chosen.length) this.shipIds.set(new Set(chosen.map(x => x.id)));
+    const providers = new Set((chosen.length ? chosen : this.shipTires()).map(x => x.proveedorId));
+    const now = new Date();
+    this.shipment = {
+      proveedorId: providers.size === 1 ? [...providers][0] ?? '' : '',
+      fecha: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+      remision: '',
+      transportador: '',
+      observaciones: '',
+      key: crypto.randomUUID()
+    };
+    this.formError.set('');
+    this.shipping.set(true);
+  }
+
+  selectCentre(id: string) {
+    this.shipCentre.set(id);
+    this.shipIds.set(new Set(this.shipTires().map(x => x.id)));
+  }
+
+  toggleShipTire(id: string) {
+    const next = new Set(this.shipIds());
+    if (!next.delete(id)) next.add(id);
+    this.shipIds.set(next);
+  }
+
+  async saveShipment() {
+    if (this.saving()) return;
+    const s = this.shipment;
+    const ordenIds = [...this.shipIds()];
+    if (!ordenIds.length || !s.proveedorId || !s.fecha) {
+      this.formError.set('Elige la reencauchadora, la fecha y al menos una llanta.');
+      return;
+    }
+    this.saving.set(true);
+    this.formError.set('');
+    try {
+      const created = await firstValueFrom(
+        this.http.post<Shipment>('/api/servicios-llanta/reencauche/envios', {
+          ordenIds,
+          centroOrigenId: this.shipCentre(),
+          proveedorId: s.proveedorId,
+          fechaSalida: new Date(`${s.fecha}T12:00:00`).toISOString(),
+          remision: s.remision.trim() || null,
+          transportador: s.transportador.trim() || null,
+          observaciones: s.observaciones.trim() || null,
+          idempotencyKey: s.key
+        })
+      );
+      this.shipping.set(false);
+      this.selected.set(new Set());
+      this.message.set(`Envío ${created.codigo} creado con ${ordenIds.length} llanta(s).`);
+      await this.refresh();
+    } catch (e: any) {
+      if (this.shipping()) this.formError.set(e?.userMessage ?? 'No fue posible crear el envío.');
+      else this.message.set('El envío se creó, pero no fue posible actualizar la lista.');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  shipmentLabel(estado: string) {
+    return estado === 'CERRADO' ? 'Recibido completo' : estado === 'RECEPCION_PARCIAL' ? 'Recibido en parte' : 'Enviado';
+  }
+
+  day(iso: string) {
+    return new Date(iso).toLocaleDateString('es-CO');
+  }
+
+  pendingOf(shipment: Shipment) {
+    const ids = new Set(shipment.items.map(i => i.ordenId));
+    return this.orders().filter(x => ids.has(x.id) && this.canReceive(x));
+  }
+
+  private async loadShipments() {
+    if (!this.batch) return;
+    this.shipments.set(await firstValueFrom(this.http.get<Shipment[]>('/api/servicios-llanta/reencauche/envios')));
   }
 
   receiving = signal<ReceiveRow[]>([]);
@@ -654,7 +850,8 @@ export class ServiceWorkflowPage implements OnInit {
         firstValueFrom(
           this.http.get<Provider[]>('/api/servicios-llanta/proveedores')
         ),
-        this.loadTires()
+        this.loadTires(),
+        this.loadShipments()
       ]);
 
       this.orders.set(orders);
@@ -667,13 +864,15 @@ export class ServiceWorkflowPage implements OnInit {
   }
 
   async refresh() {
-    this.orders.set(
-      await firstValueFrom(
+    const [orders] = await Promise.all([
+      firstValueFrom(
         this.http.get<Order[]>('/api/servicios-llanta', {
           params: { tipo: this.type }
         })
-      )
-    );
+      ),
+      this.loadShipments()
+    ]);
+    this.orders.set(orders);
   }
 
   async create() {
