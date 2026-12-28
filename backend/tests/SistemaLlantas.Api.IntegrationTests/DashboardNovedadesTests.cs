@@ -32,7 +32,9 @@ public sealed class DashboardNovedadesTests(TestApplicationFactory factory) : IC
         db.AddRange(centro, vehiculo, sinInspeccion, llanta, movimiento);
         db.AsignacionesLlantaPosicion.Add(new() { LlantaId = llanta.Id, PosicionVehiculoId = posicion.Id, MovimientoOrigenId = movimiento.Id });
         var inspeccion = new Inspeccion { VehiculoId = vehiculo.Id, CentroId = centro.Id, Estado = EstadoInspeccion.Finalizada, TecnicoId = "qa" };
-        inspeccion.Detalles.Add(new() { PosicionVehiculoId = posicion.Id, LlantaId = llanta.Id, ProfundidadExterior = 6, ProfundidadCentro = 4.5m, ProfundidadInterior = 7 });
+        var recomendacion = new RecomendacionInspeccion { Codigo = "NOV-REC-" + Guid.NewGuid().ToString("N")[..6], Nombre = "Reencauchar QA", EsCandidataReencauche = true };
+        db.Add(recomendacion);
+        inspeccion.Detalles.Add(new() { PosicionVehiculoId = posicion.Id, LlantaId = llanta.Id, ProfundidadExterior = 6, ProfundidadCentro = 4.5m, ProfundidadInterior = 7, RecomendacionId = recomendacion.Id });
         db.Inspecciones.Add(inspeccion);
         await db.SaveChangesAsync();
         db.SolicitudesOperacion.AddRange(
@@ -49,6 +51,12 @@ public sealed class DashboardNovedadesTests(TestApplicationFactory factory) : IC
         Assert.Equal((llanta.Codigo, 4.5m, "NOV001"), (profundidad.LlantaCodigo, profundidad.ProfundidadMinima, profundidad.Placa));
         Assert.Equal(new DashboardPendientesDto(1, 1), propio.Pendientes);
         Assert.Empty(ajeno.MenorProfundidad!);
+        var inspecciones = propio.Inspecciones!;
+        Assert.Equal((1, 0, 2, 1), (inspecciones.Ultimos7Dias, inspecciones.Anteriores7Dias, inspecciones.Vehiculos, inspecciones.SinInspeccion30Dias));
+        Assert.Equal(new DashboardRecomendacionDto("Reencauchar QA", 1, true), Assert.Single(inspecciones.Recomendaciones));
+        var atrasado = Assert.Single(inspecciones.MasAtrasados);
+        Assert.Equal(("NOV002", (DateTimeOffset?)null), (atrasado.Placa, atrasado.UltimaInspeccion));
+        Assert.Equal(0, ajeno.Inspecciones!.Vehiculos);
         Assert.Equal(new DashboardPendientesDto(0, 0), ajeno.Pendientes);
     }
 }

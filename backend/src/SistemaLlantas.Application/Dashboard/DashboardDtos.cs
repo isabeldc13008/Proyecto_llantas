@@ -10,8 +10,11 @@ public sealed record DashboardDistribucionDto(int Montadas,int Disponibles,int R
 public sealed record DashboardCentroDto(Guid Id,string Nombre,int Llantas,int Vehiculos,int AlertasCriticas,int InspeccionesVencidas,int Pendientes,string Estado);
 public sealed record DashboardProfundidadDto(string LlantaCodigo,string Placa,string Posicion,string Centro,decimal ProfundidadMinima,DateTimeOffset FechaInspeccion);
 public sealed record DashboardPendientesDto(int PorAprobar,int AprobadasSinEjecutar);
-// Pendientes y MenorProfundidad llegan nulos si su consulta falla: el resto del tablero se muestra igual.
-public sealed record DashboardResumenDto(DashboardMetricasDto Metrics,IReadOnlyList<DashboardAtencionDto> Attention,IReadOnlyList<DashboardHoyDto> Today,DashboardFlotaDto Fleet,DashboardDistribucionDto TireDistribution,IReadOnlyList<DashboardCentroDto> Centers,DashboardPendientesDto? Pendientes,IReadOnlyList<DashboardProfundidadDto>? MenorProfundidad);
+public sealed record DashboardRecomendacionDto(string Nombre,int Llantas,bool CandidataReencauche);
+public sealed record DashboardSinInspeccionDto(string NumeroInterno,string Placa,string Centro,DateTimeOffset? UltimaInspeccion);
+public sealed record DashboardInspeccionesDto(int Ultimos7Dias,int Anteriores7Dias,int Vehiculos,int SinInspeccion30Dias,IReadOnlyList<DashboardRecomendacionDto> Recomendaciones,IReadOnlyList<DashboardSinInspeccionDto> MasAtrasados);
+// Pendientes, MenorProfundidad e Inspecciones llegan nulos si su consulta falla: el resto del tablero se muestra igual.
+public sealed record DashboardResumenDto(DashboardMetricasDto Metrics,IReadOnlyList<DashboardAtencionDto> Attention,IReadOnlyList<DashboardHoyDto> Today,DashboardFlotaDto Fleet,DashboardDistribucionDto TireDistribution,IReadOnlyList<DashboardCentroDto> Centers,DashboardPendientesDto? Pendientes,IReadOnlyList<DashboardProfundidadDto>? MenorProfundidad,DashboardInspeccionesDto? Inspecciones);
 
 public interface IDashboardService
 {
