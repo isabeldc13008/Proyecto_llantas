@@ -31,6 +31,24 @@ interface Order {
   resultado?: string | null;
 }
 
+const STATE_LABELS: Record<string, string> = {
+  NO_ELEGIBLE: 'No elegible',
+  PENDIENTE_APROBACION: 'Por aprobar',
+  APROBADA: 'Por enviar',
+  ENVIADA: 'En reencauchadora',
+  RECIBIDA: 'Por definir resultado',
+  CERRADA: 'Reencauchada',
+  RECHAZADA: 'Rechazada'
+};
+
+type ReceiveResult = '' | 'OK' | 'RECHAZADA';
+
+interface ReceiveRow {
+  order: Order;
+  resultado: ReceiveResult;
+  motivo: string;
+}
+
 interface Provider {
   id: string;
   codigo: string;
@@ -79,13 +97,38 @@ interface Provider {
         <p>CONTROL OPERATIVO</p>
         <h2>Órdenes de {{ title().toLowerCase() }}</h2>
       </div>
-      <span>{{ orders().length }} resultados</span>
+      <span>{{ visibleOrders().length }} resultados</span>
     </div>
+
+    <div class="filters">
+      <div class="chips" role="group" aria-label="Filtrar por estado">
+        <button type="button" [class.on]="!stateFilter()" (click)="stateFilter.set('')">Todas <b>{{ orders().length }}</b></button>
+        @for (s of stateChips(); track s.estado) {
+          <button type="button" [class.on]="stateFilter() === s.estado" (click)="stateFilter.set(s.estado)">{{ s.label }} <b>{{ s.count }}</b></button>
+        }
+      </div>
+      <input type="search" aria-label="Buscar llanta" placeholder="Buscar llanta, centro o proveedor" [value]="search()" (input)="search.set($any($event.target).value)">
+    </div>
+
+    @if (batch && visibleOrders().length) {
+      <div class="bulk" role="group" aria-label="Acciones en lote">
+        <label><input type="checkbox" [checked]="allSelected()" (change)="toggleAll()"> Seleccionar las {{ visibleOrders().length }} visibles</label>
+        @if (selectedOrders().length) {
+          <b>{{ selectedOrders().length }} seleccionadas</b>
+          @if (bulkApprove().length) { <button type="button" [disabled]="saving()" (click)="approveSelected()">Aprobar ({{ bulkApprove().length }})</button> }
+          @if (bulkApprove().length) { <button type="button" [disabled]="saving()" (click)="rejectSelected()">Rechazar ({{ bulkApprove().length }})</button> }
+          @if (bulkProvider().length) { <button type="button" [disabled]="saving()" (click)="openProvider(bulkProvider())">Asignar proveedor ({{ bulkProvider().length }})</button> }
+          @if (bulkSend().length) { <button type="button" class="main" [disabled]="saving()" (click)="sendSelected()">Enviar ({{ bulkSend().length }})</button> }
+          @if (bulkReceive().length) { <button type="button" class="main" [disabled]="saving()" (click)="openReceive(bulkReceive())">Recibir ({{ bulkReceive().length }})</button> }
+        }
+      </div>
+    }
 
     <div class="table">
       <table>
         <thead>
           <tr>
+            @if (batch) { <th>Elegir</th> }
             <th>Llanta</th>
             <th>Centro</th>
             <th>{{ type === 'DisposicionFinal' ? 'Empresa receptora' : 'Proveedor' }}</th>
@@ -97,8 +140,11 @@ interface Provider {
         </thead>
 
         <tbody>
-          @for (x of orders(); track x.id) {
+          @for (x of visibleOrders(); track x.id) {
             <tr>
+              @if (batch) {
+                <td data-label="Elegir"><input type="checkbox" class="pick" [attr.aria-label]="'Elegir ' + x.llanta" [checked]="selected().has(x.id)" (change)="toggle(x.id)"></td>
+              }
               <td data-label="Llanta">
                 <b>{{ x.llanta }}</b>
                 <small>{{ x.motivo }}</small>
@@ -122,7 +168,7 @@ interface Provider {
               </td>
 
               <td data-label="Estado">
-                {{ x.estado }}
+                {{ stateLabel(x.estado) }}
                 @if (x.resultado) {
                   <small>{{ x.resultado }}</small>
                 }
@@ -162,7 +208,12 @@ interface Provider {
                   <button (click)="send(x)">Enviar</button>
                 }
 
+                @if (batch && canReceive(x)) {
+                  <button (click)="openReceive([x])">Recibir</button>
+                }
+
                 @if (
+                  !batch &&
                   x.tipo !== 'DisposicionFinal' &&
                   x.fechaEnvio &&
                   !x.fechaRecepcion &&
@@ -172,6 +223,7 @@ interface Provider {
                 }
 
                 @if (
+                  !batch &&
                   x.tipo !== 'DisposicionFinal' &&
                   x.fechaRecepcion &&
                   ['RECIBIDA', 'PENDIENTE_DISPOSICION'].includes(x.estado)
@@ -187,9 +239,9 @@ interface Provider {
             </tr>
           } @empty {
             <tr class="empty-row">
-              <td colspan="7">
+              <td [attr.colspan]="batch ? 8 : 7">
                 <span aria-hidden="true">◇</span>
-                <b>No hay órdenes reales en este flujo</b>
+                <b>{{ orders().length ? 'Ninguna orden coincide con el filtro' : 'No hay órdenes reales en este flujo' }}</b>
                 <small>Cuando registres una orden, aparecerá aquí con su trazabilidad.</small>
               </td>
             </tr>
@@ -199,13 +251,53 @@ interface Provider {
     </div>
   </section>
 
-  @if (assigning(); as order) {
+  @if (receiving().length) {
+    <div class="overlay new-order-overlay">
+      <form (ngSubmit)="saveReceive()" (keydown.enter)="preventEnter($event)">
+        <header>
+          <div>
+            <h2>Recibir de reencauche</h2>
+            <p>Marca qué pasó con cada llanta. Las que dejes en «Aún no llega» siguen pendientes.</p>
+          </div>
+          <button type="button" aria-label="Cerrar" (click)="receiving.set([])">×</button>
+        </header>
+
+        <button type="button" class="all-ok" (click)="markAllOk()">Marcar todas como reencauchadas</button>
+
+        @for (row of receiving(); track row.order.id) {
+          <fieldset class="receive-row">
+            <legend>{{ row.order.llanta }} · {{ row.order.proveedor ?? 'Sin proveedor' }}</legend>
+            <select [attr.aria-label]="'Resultado de ' + row.order.llanta" [value]="row.resultado" (change)="setRow(row.order.id, { resultado: $any($event.target).value })">
+              <option value="">Aún no llega</option>
+              <option value="OK">Reencauchada</option>
+              <option value="RECHAZADA">Rechazada</option>
+            </select>
+            @if (row.resultado === 'RECHAZADA') {
+              <input type="text" maxlength="500" placeholder="Motivo del rechazo (obligatorio)" [attr.aria-label]="'Motivo del rechazo de ' + row.order.llanta" [value]="row.motivo" (input)="setRow(row.order.id, { motivo: $any($event.target).value })">
+              <p class="hint">Vuelve a inventario y queda por evaluar en Disposición final.</p>
+            }
+          </fieldset>
+        }
+
+        @if (formError()) {
+          <p class="form-error" role="alert">{{ formError() }}</p>
+        }
+
+        <footer>
+          <button type="button" class="cancel" (click)="receiving.set([])">Cancelar</button>
+          <button class="save" [disabled]="saving() || !answered().length">{{ saving() ? 'Guardando…' : 'Registrar ' + answered().length }}</button>
+        </footer>
+      </form>
+    </div>
+  }
+
+  @if (assigning(); as targets) {
     <div class="overlay new-order-overlay">
       <form (ngSubmit)="saveProvider()" (keydown.enter)="preventEnter($event)">
         <header>
           <div>
-            <h2>Proveedor de la orden</h2>
-            <p>Llanta {{ order.llanta }} · {{ order.centro }}</p>
+            <h2>Asignar proveedor</h2>
+            <p>{{ targets.length === 1 ? 'Llanta ' + targets[0].llanta + ' · ' + targets[0].centro : targets.length + ' llantas seleccionadas' }}</p>
           </div>
           <button type="button" aria-label="Cerrar" (click)="assigning.set(null)">×</button>
         </header>
@@ -302,7 +394,7 @@ interface Provider {
   }
 </main>
   `,
-  styleUrls: ['./service-workflow-page.scss', './new-order-modal.scss']
+  styleUrls: ['./service-workflow-page.scss', './new-order-modal.scss', './reencauche-batch.scss']
 })
 export class ServiceWorkflowPage implements OnInit {
   private http = inject(HttpClient);
@@ -355,30 +447,157 @@ export class ServiceWorkflowPage implements OnInit {
     this.onProveedorChange();
   }
 
-  assigning = signal<Order | null>(null);
+  batch = this.type === 'Reencauche';
+  stateFilter = signal('');
+  search = signal('');
+  selected = signal<ReadonlySet<string>>(new Set());
+
+  stateLabel(estado: string) {
+    return STATE_LABELS[estado] ?? estado;
+  }
+
+  stateChips = computed(() => {
+    const counts = new Map<string, number>();
+    for (const x of this.orders()) counts.set(x.estado, (counts.get(x.estado) ?? 0) + 1);
+    return [...counts].map(([estado, count]) => ({ estado, count, label: this.stateLabel(estado) }));
+  });
+
+  visibleOrders = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    const state = this.stateFilter();
+    return this.orders().filter(
+      x =>
+        (!state || x.estado === state) &&
+        (!term || [x.llanta, x.centro, x.proveedor].some(v => v?.toLowerCase().includes(term)))
+    );
+  });
+
+  // Solo se actúa sobre lo seleccionado que se ve: un filtro no debe esconder llantas en el lote.
+  selectedOrders = computed(() => this.visibleOrders().filter(x => this.selected().has(x.id)));
+  allSelected = computed(() => this.visibleOrders().length > 0 && this.selectedOrders().length === this.visibleOrders().length);
+  bulkApprove = computed(() => this.selectedOrders().filter(x => x.estado === 'PENDIENTE_APROBACION'));
+  bulkProvider = computed(() => this.selectedOrders().filter(x => this.canAssignProvider(x)));
+  bulkSend = computed(() => this.selectedOrders().filter(x => x.estado === 'APROBADA'));
+  bulkReceive = computed(() => this.selectedOrders().filter(x => this.canReceive(x)));
+
+  toggle(id: string) {
+    const next = new Set(this.selected());
+    if (!next.delete(id)) next.add(id);
+    this.selected.set(next);
+  }
+
+  toggleAll() {
+    this.selected.set(new Set(this.allSelected() ? [] : this.visibleOrders().map(x => x.id)));
+  }
+
+  canReceive(x: Order) {
+    return x.estado === 'ENVIADA' || x.estado === 'RECIBIDA';
+  }
+
+  private async runBatch(orders: Order[], done: string, action: (x: Order) => Promise<unknown>) {
+    this.saving.set(true);
+    const failures: string[] = [];
+    for (const x of orders) {
+      try {
+        await action(x);
+      } catch (e: any) {
+        failures.push(`${x.llanta}: ${e?.userMessage ?? 'no fue posible'}`);
+      }
+    }
+    this.selected.set(new Set());
+    const ok = orders.length - failures.length;
+    this.message.set(`${ok} de ${orders.length} ${done}.` + (failures.length ? ` No se pudo: ${failures.join(' | ')}` : ''));
+    try {
+      await this.refresh();
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private post(x: Order, action: string, body: object = {}) {
+    return firstValueFrom(this.http.post(`/api/servicios-llanta/${x.id}/${action}`, body));
+  }
+
+  approveSelected() {
+    return this.runBatch(this.bulkApprove(), 'aprobadas', x => this.post(x, 'aprobar'));
+  }
+
+  async rejectSelected() {
+    const motivo = prompt('Motivo del rechazo (aplica a todas las seleccionadas):')?.trim();
+    if (!motivo) return;
+    await this.runBatch(this.bulkApprove(), 'rechazadas', x => this.post(x, 'rechazar', { motivo }));
+  }
+
+  sendSelected() {
+    const orders = this.bulkSend();
+    if (!confirm(`¿Enviar ${orders.length} llanta(s) a reencauche?`)) return Promise.resolve();
+    return this.runBatch(orders, 'enviadas', x => this.post(x, 'enviar'));
+  }
+
+  receiving = signal<ReceiveRow[]>([]);
+  answered = computed(() => this.receiving().filter(r => r.resultado));
+
+  openReceive(orders: Order[]) {
+    this.formError.set('');
+    this.receiving.set(orders.map(order => ({ order, resultado: '' as ReceiveResult, motivo: '' })));
+  }
+
+  setRow(id: string, change: Partial<ReceiveRow>) {
+    this.receiving.update(rows => rows.map(r => (r.order.id === id ? { ...r, ...change } : r)));
+  }
+
+  markAllOk() {
+    this.receiving.update(rows => rows.map(r => ({ ...r, resultado: 'OK' as ReceiveResult })));
+  }
+
+  async saveReceive() {
+    const rows = this.answered();
+    if (!rows.length || this.saving()) return;
+    if (rows.some(r => r.resultado === 'RECHAZADA' && !r.motivo.trim())) {
+      this.formError.set('Escribe el motivo de cada llanta rechazada.');
+      return;
+    }
+    const byId = new Map(rows.map(r => [r.order.id, r]));
+    this.receiving.set([]);
+    await this.runBatch(rows.map(r => r.order), 'recibidas', async x => {
+      const row = byId.get(x.id)!;
+      if (x.estado === 'ENVIADA') await this.post(x, 'recibir');
+      await this.post(x, 'cerrar', { aceptada: row.resultado === 'OK', observaciones: row.motivo.trim() || null });
+    });
+  }
+
+  assigning = signal<Order[] | null>(null);
   assignedProvider = signal('');
 
   canAssignProvider(x: Order) {
     return x.tipo !== 'DisposicionFinal' && ['OPCIONADA', 'PENDIENTE_APROBACION', 'APROBADA'].includes(x.estado);
   }
 
-  openProvider(x: Order) {
+  openProvider(target: Order | Order[]) {
+    const orders = Array.isArray(target) ? target : [target];
     this.formError.set('');
-    this.assignedProvider.set(x.proveedorId ?? '');
-    this.assigning.set(x);
+    this.assignedProvider.set(orders.length === 1 ? orders[0].proveedorId ?? '' : '');
+    this.assigning.set(orders);
   }
 
   async saveProvider() {
-    const order = this.assigning();
-    if (!order || !this.assignedProvider() || this.saving()) return;
+    const orders = this.assigning();
+    const proveedorId = this.assignedProvider();
+    if (!orders || !proveedorId || this.saving()) return;
+    const put = (x: Order) => firstValueFrom(this.http.put(`/api/servicios-llanta/${x.id}/proveedor`, { proveedorId }));
+
+    if (orders.length > 1) {
+      this.assigning.set(null);
+      await this.runBatch(orders, 'con proveedor asignado', put);
+      return;
+    }
+
     this.saving.set(true);
     this.formError.set('');
     try {
-      await firstValueFrom(
-        this.http.put(`/api/servicios-llanta/${order.id}/proveedor`, { proveedorId: this.assignedProvider() })
-      );
+      await put(orders[0]);
       this.assigning.set(null);
-      this.message.set(`Proveedor guardado para la llanta ${order.llanta}.`);
+      this.message.set(`Proveedor guardado para la llanta ${orders[0].llanta}.`);
       await this.refresh();
     } catch (e: any) {
       if (this.assigning()) this.formError.set(e?.userMessage ?? 'No fue posible guardar el proveedor.');
