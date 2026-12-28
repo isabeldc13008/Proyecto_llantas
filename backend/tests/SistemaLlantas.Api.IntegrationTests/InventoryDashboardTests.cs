@@ -28,6 +28,13 @@ public sealed class InventoryDashboardTests(TestApplicationFactory factory) : IC
         Assert.NotNull(dashboard.Centers);
         Assert.NotNull(dashboard.Attention);
         Assert.NotNull(dashboard.Today);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        var incompletos = await db.Vehiculos.AsNoTracking()
+            .Where(v => v.Activo && v.Centro.Activo)
+            .CountAsync(v => v.Ejes.SelectMany(e => e.Posiciones).Any(p => p.Activo && p.LlantaActualId == null));
+        Assert.Equal(incompletos, dashboard.Metrics.VehiculosIncompletos);
     }
 
     [Fact]
