@@ -49,7 +49,7 @@ interface Provider {
       <h1>{{ title() }}</h1>
       <span>Envío, recepción, evidencias y cierre persistidos con trazabilidad.</span>
     </div>
-    <button class="new-order" (click)="modal.set(true)">
+    <button class="new-order" (click)="openModal()">
       <span aria-hidden="true">＋</span> Nueva orden
     </button>
   </header>
@@ -199,16 +199,27 @@ interface Provider {
           <button type="button" (click)="modal.set(false)">×</button>
         </header>
 
+        @if (type === 'Reencauche') {
+          <label>
+            Buscar por marcación o código
+            <input name="search" [ngModel]="search()" (ngModelChange)="onSearch($event)" autocomplete="off" />
+          </label>
+        }
+
         <label>
           Llanta
           <select name="tire" [(ngModel)]="form.llantaId" required>
-            @for (t of tires(); track t.id) {
+            @for (t of visibleTires(); track t.id) {
               <option [value]="t.id">
-                {{ t.codigo }} · {{ t.centro }} · {{ t.estado }}
+                {{ t.serial ? t.serial + ' · ' : '' }}{{ t.codigo }} · {{ t.centro }} · {{ t.estado }}
               </option>
             }
           </select>
         </label>
+
+        @if (!visibleTires().length) {
+          <p role="status">No hay llantas disponibles para esta orden.</p>
+        }
 
         <label>
           {{ type === 'DisposicionFinal' ? 'Empresa receptora' : 'Proveedor' }}
@@ -237,9 +248,13 @@ interface Provider {
           <textarea name="notes" [(ngModel)]="form.observaciones"></textarea>
         </label>
 
+        @if (formError()) {
+          <p role="alert" style="color:#b33119;font-weight:700">{{ formError() }}</p>
+        }
+
         <footer>
           <button type="button" (click)="modal.set(false)">Cancelar</button>
-          <button class="primary">Guardar</button>
+          <button class="primary" [disabled]="saving() || !form.llantaId">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
         </footer>
       </form>
     </div>
@@ -258,6 +273,9 @@ export class ServiceWorkflowPage implements OnInit {
   tires = signal<any[]>([]);
   modal = signal(false);
   message = signal('');
+  formError = signal('');
+  saving = signal(false);
+  search = signal('');
 
   type = this.route.snapshot.data['serviceType'] as string;
 
@@ -283,6 +301,33 @@ export class ServiceWorkflowPage implements OnInit {
     this.form.banda = '';
   }
 
+  visibleTires() {
+    const text = this.search().trim().toLowerCase();
+    return text
+      ? this.tires().filter(t => `${t.serial ?? ''} ${t.codigo}`.toLowerCase().includes(text))
+      : this.tires();
+  }
+
+  onSearch(value: string) {
+    this.search.set(value);
+    this.form.llantaId = this.visibleTires()[0]?.id ?? '';
+  }
+
+  openModal() {
+    this.formError.set('');
+    this.onSearch('');
+    this.modal.set(true);
+  }
+
+  private async loadTires() {
+    this.tires.set(
+      this.type === 'Reencauche'
+        ? await firstValueFrom(this.http.get<any[]>('/api/servicios-llanta/reencauche/llantas'))
+        : (await firstValueFrom(this.tiresApi.list(1, '', 'codigo'))).items
+    );
+    this.form.llantaId = this.tires()[0]?.id ?? '';
+  }
+
   activeCount() {
     return this.orders().filter(
       x =>
@@ -302,7 +347,7 @@ export class ServiceWorkflowPage implements OnInit {
 
   async ngOnInit() {
     try {
-      const [orders, providers, tires] = await Promise.all([
+      const [orders, providers] = await Promise.all([
         firstValueFrom(
           this.http.get<Order[]>('/api/servicios-llanta', {
             params: { tipo: this.type }
@@ -311,15 +356,13 @@ export class ServiceWorkflowPage implements OnInit {
         firstValueFrom(
           this.http.get<Provider[]>('/api/servicios-llanta/proveedores')
         ),
-        firstValueFrom(this.tiresApi.list(1, '', 'codigo'))
+        this.loadTires()
       ]);
 
       this.orders.set(orders);
       this.providers.set(
         providers.filter(x => !x.tipo || x.tipo === this.type)
       );
-      this.tires.set(tires.items);
-      this.form.llantaId = tires.items[0]?.id ?? '';
     } catch {
       this.message.set('No fue posible cargar el flujo desde SQL Server.');
     }
@@ -336,9 +379,12 @@ export class ServiceWorkflowPage implements OnInit {
   }
 
   async create() {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.formError.set('');
     try {
-      await firstValueFrom(
-        this.http.post('/api/servicios-llanta', {
+      const order = await firstValueFrom(
+        this.http.post<Order>('/api/servicios-llanta', {
           tipo: this.type,
           llantaId: this.form.llantaId,
           proveedorId: this.form.proveedorId || null,
@@ -348,10 +394,20 @@ export class ServiceWorkflowPage implements OnInit {
       );
 
       this.modal.set(false);
-      this.message.set('Orden creada con trazabilidad.');
+      this.form.observaciones = '';
+      this.message.set(
+        order?.estado === 'NO_ELEGIBLE'
+          ? `La orden se guardó, pero quedó NO ELEGIBLE. ${order.criterio ?? ''}`
+          : `Orden guardada para la llanta ${order?.llanta ?? ''}.`
+      );
       await this.refresh();
+      await this.loadTires();
     } catch (e: any) {
-      this.message.set(e?.userMessage ?? 'No fue posible crear la orden.');
+      // El error se muestra dentro del recuadro: el aviso de la página queda oculto detrás.
+      if (this.modal()) this.formError.set(e?.userMessage ?? 'No fue posible crear la orden.');
+      else this.message.set('La orden se guardó, pero no fue posible actualizar la lista.');
+    } finally {
+      this.saving.set(false);
     }
   }
 
