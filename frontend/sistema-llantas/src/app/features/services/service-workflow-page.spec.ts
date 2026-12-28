@@ -45,4 +45,16 @@ describe('Reencauche: nueva orden',()=>{
   await Promise.resolve();http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);await pending;
   expect(page.assigning()).toBeNull();
  });
+ it('en lote solo toma lo seleccionado que se ve y recibe cada llanta según su resultado',async()=>{
+  const o=(id:string,estado:string)=>({id,tipo:'Reencauche',estado,llanta:'LL-'+id,centro:'C',proveedor:'P',proveedorId:'p1'} as any);
+  page.orders.set([o('1','ENVIADA'),o('2','ENVIADA'),o('3','APROBADA')]);
+  page.toggleAll();page.stateFilter.set('ENVIADA');
+  expect(page.bulkSend().length).toBe(0);expect(page.bulkReceive().length).toBe(2);
+  page.openReceive(page.bulkReceive());page.setRow('1',{resultado:'OK'});
+  expect(page.answered().length).toBe(1);
+  const pending=page.saveReceive();
+  http.expectOne('/api/servicios-llanta/1/recibir').flush({});await Promise.resolve();await Promise.resolve();
+  const close=http.expectOne('/api/servicios-llanta/1/cerrar');expect(close.request.body.aceptada).toBeTrue();close.flush({});
+  await new Promise(r=>setTimeout(r));http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);await pending;
+ });
 });

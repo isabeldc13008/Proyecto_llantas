@@ -1,0 +1,15 @@
+.disposition-page .filters{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin:0 0 .75rem}
+.disposition-page .chips{display:flex;flex-wrap:wrap;gap:.4rem;flex:1 1 100%}
+.disposition-page .chips button{padding:.45rem .8rem;border:1.5px solid #c5d1d6;border-radius:999px;background:#fff;font-weight:700;font-size:.8rem;cursor:pointer}
+.disposition-page .chips button.on{border-color:var(--ed-green);background:var(--ed-green);color:#fff}
+.disposition-page .filters input{flex:1 1 16rem;min-height:42px;padding:0 .9rem;border:1.5px solid #c5d1d6;border-radius:10px;font-size:16px;background:#fff}
+.disposition-page .bulk{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0 0 .75rem;padding:.6rem .8rem;border-radius:10px;background:#fff;border:1.5px solid #c5d1d6}
+.disposition-page .bulk label{display:flex;gap:.4rem;align-items:center;font-weight:700;margin-right:auto}
+.disposition-page .bulk button{min-height:40px;padding:0 .9rem;border:1.5px solid var(--ed-green);border-radius:8px;background:#fff;color:var(--ed-green);font-weight:800;cursor:pointer}
+.disposition-page .bulk button.main{background:var(--ed-green);color:#fff}
+.disposition-page .bulk button:disabled{opacity:.5}
+.disposition-page .bulk input,.disposition-page .pick{width:20px;height:20px;min-height:0;accent-color:var(--ed-green)}
+.disposition-page .receive-row{margin:0;padding:.7rem .8rem;border:1.5px solid #c5d1d6;border-radius:10px;display:grid;gap:.5rem}
+.disposition-page .receive-row legend{font-weight:800;padding:0 .3rem}
+.disposition-page .receive-row select,.disposition-page .receive-row input{min-height:42px;width:100%;box-sizing:border-box;padding:0 .7rem;border:1.5px solid #9aaab3;border-radius:8px;font-size:16px;background:#fff}
+.disposition-page .all-ok{justify-self:start;border:0;background:none;color:var(--ed-green);font-weight:800;text-decoration:underline;cursor:pointer;padding:.25rem 0}

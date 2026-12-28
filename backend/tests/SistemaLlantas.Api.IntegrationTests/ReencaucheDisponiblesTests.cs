@@ -39,6 +39,30 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
     }
 
     [Fact]
+    public async Task LaRechazadaVuelveAInventarioYQuedaPorEvaluarDisposicion()
+    {
+        var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "administrador", password = "admin123" });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<Sesion>())!.AccessToken);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LlantasDbContext>();
+        var llanta = await SistemaLlantas.Infrastructure.Services.ElegibilidadReencauche.Consulta(db).AsNoTracking().FirstAsync();
+        var orden = new OrdenServicioLlanta { Tipo = TipoServicioLlanta.Reencauche, Estado = "RECIBIDA", LlantaId = llanta.Id, CentroOrigenId = llanta.CentroId, Motivo = "QA", Solicitante = "qa", FechaEnvio = DateTimeOffset.UtcNow, FechaRecepcion = DateTimeOffset.UtcNow };
+        db.Add(orden);
+        await db.SaveChangesAsync();
+
+        var sinMotivo = await client.PostAsJsonAsync($"/api/servicios-llanta/{orden.Id}/cerrar", new { aceptada = false, observaciones = "" });
+        Assert.False(sinMotivo.IsSuccessStatusCode);
+        var respuesta = await client.PostAsJsonAsync($"/api/servicios-llanta/{orden.Id}/cerrar", new { aceptada = false, observaciones = "Casco dañado" });
+        Assert.True(respuesta.IsSuccessStatusCode, await respuesta.Content.ReadAsStringAsync());
+
+        var ordenes = await db.OrdenesServicioLlanta.AsNoTracking().Where(x => x.LlantaId == llanta.Id).ToListAsync();
+        Assert.Equal("RECHAZADA", ordenes.Single(x => x.Id == orden.Id).Estado);
+        var disposicion = ordenes.Single(x => x.Tipo == TipoServicioLlanta.DisposicionFinal && x.OrigenEntidadId == orden.Id);
+        Assert.Equal("PENDIENTE_EVALUACION_TECNICA", disposicion.Estado);
+    }
+
+    [Fact]
     public async Task SoloOfreceDisponiblesYRetiradasSinOrden()
     {
         _ = factory.CreateClient();
