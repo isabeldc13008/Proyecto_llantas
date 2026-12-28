@@ -37,4 +37,12 @@ describe('Reencauche: nueva orden',()=>{
   http.expectOne('/api/servicios-llanta').flush({},{status:409,statusText:'Conflict'});await pending;
   expect(page.modal()).toBeTrue();expect(page.formError()).toContain('No fue posible');expect(page.saving()).toBeFalse();
  });
+ it('asigna proveedor a una orden sin enviar',async()=>{
+  const order:any={id:'o9',tipo:'Reencauche',estado:'PENDIENTE_APROBACION',llanta:'LL-9',centro:'C',proveedorId:null};
+  expect(page.canAssignProvider(order)).toBeTrue();expect(page.canAssignProvider({...order,estado:'ENVIADA'})).toBeFalse();
+  page.openProvider(order);page.assignedProvider.set('p1');const pending=page.saveProvider();
+  const request=http.expectOne('/api/servicios-llanta/o9/proveedor');expect(request.request.body).toEqual({proveedorId:'p1'});request.flush(null);
+  await Promise.resolve();http.expectOne(r=>r.url==='/api/servicios-llanta').flush([]);await pending;
+  expect(page.assigning()).toBeNull();
+ });
 });

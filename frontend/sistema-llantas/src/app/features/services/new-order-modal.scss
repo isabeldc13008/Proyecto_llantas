@@ -13,3 +13,5 @@
 .new-order-overlay ::ng-deep .single .search span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .new-order-overlay ::ng-deep .single .search input{width:100%;min-height:46px;padding:0 .9rem;border:1.5px solid #9aaab3!important;font-size:16px}
 .new-order-overlay ::ng-deep .single .commands button[aria-expanded]{display:none}
+.disposition-page .assign-provider{display:inline-block;margin-left:.5rem;padding:.35rem .7rem;border:1.5px solid var(--ed-green);border-radius:8px;background:#fff;color:var(--ed-green);font-weight:800;font-size:.75rem;cursor:pointer}
+@media(max-width:900px){.disposition-page .assign-provider{grid-column:2;justify-self:end;width:auto;min-height:40px;margin:.4rem 0 0}}

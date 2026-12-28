@@ -106,7 +106,14 @@ interface Provider {
 
               <td data-label="Centro">{{ x.centro }}</td>
 
-              <td data-label="Proveedor">{{ x.proveedor ?? 'Pendiente' }}</td>
+              <td data-label="Proveedor">
+                {{ x.proveedor ?? 'Sin asignar' }}
+                @if (canAssignProvider(x)) {
+                  <button type="button" class="assign-provider" (click)="openProvider(x)">
+                    {{ x.proveedor ? 'Cambiar' : 'Asignar' }}
+                  </button>
+                }
+              </td>
 
               <td data-label="Elegibilidad">
                 <span [class.bad]="!x.elegible">
@@ -191,6 +198,42 @@ interface Provider {
       </table>
     </div>
   </section>
+
+  @if (assigning(); as order) {
+    <div class="overlay new-order-overlay">
+      <form (ngSubmit)="saveProvider()" (keydown.enter)="preventEnter($event)">
+        <header>
+          <div>
+            <h2>Proveedor de la orden</h2>
+            <p>Llanta {{ order.llanta }} · {{ order.centro }}</p>
+          </div>
+          <button type="button" aria-label="Cerrar" (click)="assigning.set(null)">×</button>
+        </header>
+
+        <app-single-select-filter
+          label="Proveedor"
+          placeholder="Elegir proveedor"
+          [options]="providerOptions()"
+          [value]="assignedProvider()"
+          (valueChange)="assignedProvider.set($event)"
+          [searchOpen]="true"
+          [clearable]="false"
+        />
+        @if (!providers().length) {
+          <p class="hint">No hay proveedores registrados para este servicio. Se crean en Catálogos.</p>
+        }
+
+        @if (formError()) {
+          <p class="form-error" role="alert">{{ formError() }}</p>
+        }
+
+        <footer>
+          <button type="button" class="cancel" (click)="assigning.set(null)">Cancelar</button>
+          <button class="save" [disabled]="saving() || !assignedProvider()">{{ saving() ? 'Guardando…' : 'Guardar proveedor' }}</button>
+        </footer>
+      </form>
+    </div>
+  }
 
   @if (modal()) {
     <div class="overlay new-order-overlay">
@@ -310,6 +353,39 @@ export class ServiceWorkflowPage implements OnInit {
   selectProvider(id: string) {
     this.form.proveedorId = id;
     this.onProveedorChange();
+  }
+
+  assigning = signal<Order | null>(null);
+  assignedProvider = signal('');
+
+  canAssignProvider(x: Order) {
+    return x.tipo !== 'DisposicionFinal' && ['OPCIONADA', 'PENDIENTE_APROBACION', 'APROBADA'].includes(x.estado);
+  }
+
+  openProvider(x: Order) {
+    this.formError.set('');
+    this.assignedProvider.set(x.proveedorId ?? '');
+    this.assigning.set(x);
+  }
+
+  async saveProvider() {
+    const order = this.assigning();
+    if (!order || !this.assignedProvider() || this.saving()) return;
+    this.saving.set(true);
+    this.formError.set('');
+    try {
+      await firstValueFrom(
+        this.http.put(`/api/servicios-llanta/${order.id}/proveedor`, { proveedorId: this.assignedProvider() })
+      );
+      this.assigning.set(null);
+      this.message.set(`Proveedor guardado para la llanta ${order.llanta}.`);
+      await this.refresh();
+    } catch (e: any) {
+      if (this.assigning()) this.formError.set(e?.userMessage ?? 'No fue posible guardar el proveedor.');
+      else this.message.set('El proveedor se guardó, pero no fue posible actualizar la lista.');
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   preventEnter(event: Event) {
