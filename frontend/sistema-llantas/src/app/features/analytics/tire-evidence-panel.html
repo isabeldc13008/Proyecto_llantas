@@ -2,7 +2,7 @@
 @if(loading()){<p role="status">Consultando evidencia…</p>}
 @if(error()){<p role="alert">{{error()}}</p><button (click)="load()">Reintentar evidencia</button>}
 @if(detail();as d){
- <header><div><small>Evidencia de la llanta</small><h2>{{d.llanta.codigo}}</h2><p>{{d.llanta.serial}} · {{d.llanta.centro.nombre}}</p></div>@if(!full){<a [routerLink]="['/analitica/llantas',tireId]" [queryParams]="{volver:router.url}">Detalle completo</a>}</header>
+ <header><div><small>Evidencia de la llanta</small><h2>{{d.llanta.serial||d.llanta.codigo}}</h2><p>{{d.llanta.centro.nombre}}</p></div>@if(!full){<a [routerLink]="['/analitica/llantas',tireId]" [queryParams]="{volver:router.url}">Detalle completo</a>}</header>
  <p>{{d.llanta.ubicacion.vehiculo?.nombre??'Ubicación no disponible'}} · {{d.llanta.ubicacion.placa}} · {{d.llanta.ubicacion.posicion?.nombre??'Sin posición inequívoca'}}</p>
  <div class="decision"><strong>{{d.llanta.clasificacion.valor?labels[d.llanta.clasificacion.valor]:evaluationText(d.llanta.clasificacion)}}</strong><p>{{d.llanta.motivoPrincipal?.descripcion??'Sin motivo observado para la cola. La condición integral no es evaluable.'}}</p></div>
  @if(d.llanta.motivosSecundarios.length){<ul>@for(m of d.llanta.motivosSecundarios;track m.codigo){<li>{{m.descripcion}} @if(m.fecha){<small>{{m.fecha|date:'dd/MM/yyyy HH:mm'}}</small>}</li>}</ul>}

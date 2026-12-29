@@ -10,7 +10,7 @@ import {AuthService} from '../../core/auth/auth.service';
  <p>La intervención conserva la llanta en el mismo vehículo, rin y posición.</p>
  <app-vehicle-axle-diagram [axles]="axles()" [vehicleType]="vehicle?.tipo??'Vehículo'" [selectedId]="positionId" (positionSelected)="selectPosition(''+$event.id)"/>
  <div class="fields">
- <label>Llanta instalada<select [(ngModel)]="positionId" [disabled]="busy()"><option value="">Seleccionar llanta y posición</option>@for(p of positions();track p.id){<option [value]="p.id">{{p.codigo}} · {{p.llantaCodigo??p.llantaId}}</option>}</select></label>
+ <label>Llanta instalada<select [(ngModel)]="positionId" [disabled]="busy()"><option value="">Seleccionar llanta y posición</option>@for(p of positions();track p.id){<option [value]="p.id">{{p.codigo}} · {{p.llantaSerial||p.llantaCodigo||p.llantaId}}</option>}</select></label>
  @if(isTechnician()){<label>Técnico<input [value]="auth.user()?.name??''" readonly aria-describedby="current-technician-note"></label><small id="current-technician-note">Se registra automáticamente tu usuario autenticado.</small>}@else{<label>Técnico<select [(ngModel)]="technicianId" [disabled]="busy()||loading()"><option value="">Seleccionar técnico</option>@for(t of technicians();track t.id){<option [value]="t.id">{{t.nombre}}</option>}</select></label>}
  <label>Fecha y hora de intervención<input type="datetime-local" [(ngModel)]="date" [disabled]="busy()" required></label>
  <label>Motivo<textarea [(ngModel)]="reason" maxlength="500" [disabled]="busy()" required></textarea></label>
@@ -31,7 +31,7 @@ export class GiroRinForm implements OnChanges {
  authorized(){return this.auth.has('operaciones.ejecutar')||this.auth.has('llantas.administrar');}
  ngOnChanges(){if(this.vehicle?.id!==this.vehicleKey){this.vehicleKey=this.vehicle?.id??'';this.positionId='';this.technicianId='';this.reason='';this.message.set('');const now=new Date();this.date=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);void this.loadTechnicians();}}
  positions(){return this.vehicle?.ejes.flatMap(e=>e.posiciones).filter(p=>!!p.llantaId)??[];}
- axles():DiagramAxle[]{return this.vehicle?.ejes.map(e=>({id:e.id,name:e.nombre,type:e.tipoEje,positions:e.posiciones.map(p=>({id:p.id,code:p.codigo,side:p.lado+' '+p.ubicacion,tire:p.llantaCodigo??'LIBRE',state:p.llantaId?'normal':'empty'}))}))??[];}
+ axles():DiagramAxle[]{return this.vehicle?.ejes.map(e=>({id:e.id,name:e.nombre,type:e.tipoEje,positions:e.posiciones.map(p=>({id:p.id,code:p.codigo,side:p.lado+' '+p.ubicacion,tire:p.llantaSerial||p.llantaCodigo||'LIBRE',state:p.llantaId?'normal':'empty'}))}))??[];}
  selectPosition(id:string){if(!this.busy()&&this.positions().some(p=>p.id===id))this.positionId=id;}
  async loadTechnicians(){const version=++this.version;this.technicians.set([]);this.error.set('');if(!this.vehicle||!this.authorized()){this.loading.set(false);return;}this.loading.set(true);try{const rows=await firstValueFrom(this.http.get<{id:string;nombre:string}[]>('/api/operaciones/giro-rin/tecnicos',{params:{vehiculoId:this.vehicle.id}}));if(version===this.version){this.technicians.set(rows);if(this.isTechnician())this.technicianId=rows[0]?.id??'';}}catch(e:any){if(version===this.version)this.error.set(e?.userMessage??e?.error?.detail??'No fue posible consultar los técnicos.');}finally{if(version===this.version)this.loading.set(false);}}
  async submit(){
@@ -41,7 +41,7 @@ export class GiroRinForm implements OnChanges {
   if(this.mileage===null||!Number.isFinite(this.mileage)||this.mileage<(this.vehicle.kilometraje??0)){this.message.set('Ingresa un kilometraje igual o superior al registrado en el vehículo.');return;}
   if(!this.date||!Number.isFinite(date.getTime())||date.getTime()>Date.now()){this.message.set('Ingresa una fecha válida que no sea futura.');return;}
   if(!this.reason.trim()||this.reason.trim().length>500){this.message.set('Ingresa un motivo de hasta 500 caracteres.');return;}
-  if(!window.confirm('Confirmar giro en el mismo rin\nVehículo: '+this.vehicle.placa+'\nLlanta: '+(p.llantaCodigo??p.llantaId)+' · Posición: '+p.codigo+'\nKilometraje: '+this.mileage+' km\nTécnico: '+technician.nombre+'\nFecha: '+date.toLocaleString()+'\nMotivo: '+this.reason.trim()+'\nLa llanta conservará vehículo, rin y posición.'))return;
+  if(!window.confirm('Confirmar giro en el mismo rin\nVehículo: '+this.vehicle.placa+'\nLlanta: '+(p.llantaSerial||p.llantaCodigo||p.llantaId)+' · Posición: '+p.codigo+'\nKilometraje: '+this.mileage+' km\nTécnico: '+technician.nombre+'\nFecha: '+date.toLocaleString()+'\nMotivo: '+this.reason.trim()+'\nLa llanta conservará vehículo, rin y posición.'))return;
   this.busy.set(true);
   try{await firstValueFrom(this.http.post('/api/operaciones/giro-rin',{vehiculoId:this.vehicle.id,posicionId:p.id,llantaId:p.llantaId,kilometraje:this.mileage,tecnicoId:technician.id,fecha:date.toISOString(),motivo:this.reason.trim()}));this.success.set(true);this.message.set('Giro registrado en el historial de la llanta. La asignación se conserva.');this.positionId='';this.reason='';this.saved.emit();}
   catch(e:any){this.message.set(e?.userMessage??e?.error?.detail??e?.error?.message??'No fue posible registrar el giro.');}finally{this.busy.set(false);}

@@ -544,7 +544,7 @@ export class ServiceWorkflowPage implements OnInit {
   tireOptions = computed(() =>
     this.tires().map(t => ({
       value: t.id as string,
-      label: [t.serial, t.codigo, t.centro, t.montada ? 'Montada en ' + t.montada : t.estado].filter(Boolean).join(' · ')
+      label: [t.serial || t.codigo, t.centro, t.montada ? 'Montada en ' + t.montada : t.estado].filter(Boolean).join(' · ')
     }))
   );
 
@@ -735,8 +735,7 @@ export class ServiceWorkflowPage implements OnInit {
   shipmentRows(e: Shipment) {
     return e.items.map((i, n) => [
       String(n + 1),
-      i.llanta,
-      i.serial || '—',
+      i.serial || i.llanta,
       this.stateLabel(i.estado),
       i.fechaRecepcion ? this.day(i.fechaRecepcion) : '—'
     ]);
@@ -744,7 +743,7 @@ export class ServiceWorkflowPage implements OnInit {
 
   shipmentPdf(e: Shipment) {
     const doc = new jsPDF();
-    const columns = [14, 24, 68, 118, 164];
+    const columns = [14, 24, 118, 164];
     let y = 18;
     const line = (text: string, gap = 6) => {
       for (const part of doc.splitTextToSize(text, 180) as string[]) {
@@ -760,7 +759,7 @@ export class ServiceWorkflowPage implements OnInit {
       if (y > 280) {
         doc.addPage();
         y = 18;
-        row(['#', 'Llanta', 'Serial', 'Estado', 'Recibida']);
+        row(['#', 'Serial', 'Estado', 'Recibida']);
       }
       cells.forEach((cell, n) => doc.text(cell, columns[n], y));
       y += 7;
@@ -781,7 +780,7 @@ export class ServiceWorkflowPage implements OnInit {
     y += 4;
 
     doc.setFont('helvetica', 'bold');
-    row(['#', 'Llanta', 'Serial', 'Estado', 'Recibida']);
+    row(['#', 'Serial', 'Estado', 'Recibida']);
     doc.setFont('helvetica', 'normal');
     this.shipmentRows(e).forEach(row);
 

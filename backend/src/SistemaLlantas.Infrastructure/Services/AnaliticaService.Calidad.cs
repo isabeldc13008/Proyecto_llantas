@@ -32,7 +32,7 @@ public sealed partial class AnaliticaService
         var count = categoria switch { "sin-inspeccion" => totals.SinInspeccion, "incompleta" => totals.UltimaIncompleta,
             "completa" => totals.UltimaCompleta, _ => totals.Total };
         var rows = await detail.OrderBy(x => x.Codigo).ThenBy(x => x.Id).Skip((f.Pagina - 1) * f.Tamano).Take(f.Tamano)
-            .Select(x => new LlantaCalidad(x.Id, x.Codigo, x.Centro, x.Estado, x.InspeccionId, x.FechaLectura, x.UltimaCompleta, x.Alertas)).ToListAsync(ct);
+            .Select(x => new LlantaCalidad(x.Id, x.Serial == null || x.Serial == "" ? x.Codigo : x.Serial, x.Centro, x.Estado, x.InspeccionId, x.FechaLectura, x.UltimaCompleta, x.Alertas)).ToListAsync(ct);
         return new(DateTimeOffset.UtcNow, ProcedenciaDescriptiva, totals, states, centers, new(rows, f.Pagina, f.Tamano, count));
     }
 

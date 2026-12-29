@@ -232,7 +232,7 @@ export class MovementsPage implements OnInit {
     return this.positions().find((p) => p.id === id)?.codigo ?? id;
   }
   incomingTire(p: MountAssignment) {
-    return [p.codigo ?? p.llantaId, p.serial, p.marcaReferencia, p.dimension]
+    return [p.serial || p.codigo || p.llantaId, p.marcaReferencia, p.dimension]
       .filter(Boolean)
       .join(' · ');
   }
@@ -240,7 +240,7 @@ export class MovementsPage implements OnInit {
   outgoingTire(p: MountAssignment) {
     const current = this.positions().find((x) => x.id === p.posicionId);
     if (!p.llantaActualId || current?.llantaId !== p.llantaActualId) return '';
-    return [current.llantaCodigo, current.llantaSerial].filter(Boolean).join(' · ');
+    return current.llantaSerial || current.llantaCodigo || '';
   }
   mileageReady() {
     return (
@@ -308,7 +308,7 @@ export class MovementsPage implements OnInit {
           id: p.id,
           code: p.codigo,
           side: p.lado + ' ' + p.ubicacion,
-          tire: p.llantaCodigo ?? 'LIBRE',
+          tire: p.llantaSerial || p.llantaCodigo || 'LIBRE',
           state: p.llantaId ? 'normal' : 'empty',
         })),
       })) ?? [],
@@ -331,7 +331,7 @@ export class MovementsPage implements OnInit {
   rotationIncoming(positionId: string) {
     return this.positions()
       .filter((p) => this.rotation[p.id] === positionId)
-      .map((p) => p.llantaCodigo)
+      .map((p) => p.llantaSerial || p.llantaCodigo)
       .join(', ');
   }
   /** Vacío cuando la rotación está completa; nada se intercambia automáticamente. */
@@ -345,7 +345,7 @@ export class MovementsPage implements OnInit {
         return `Dos llantas no pueden ir a la posición ${target?.codigo}.`;
       targets.add(move.posicionDestinoId);
       if (target?.llantaId && !this.rotation[target.id])
-        return `La posición ${target.codigo} tiene la llanta ${target.llantaCodigo}: indica a dónde va.`;
+        return `La posición ${target.codigo} tiene la llanta ${target.llantaSerial || target.llantaCodigo}: indica a dónde va.`;
     }
     return '';
   }
@@ -929,7 +929,7 @@ export class MovementsPage implements OnInit {
     const done = rows
       .map(
         (p) =>
-          `${p.codigo ?? p.llantaId}${p.serial ? ' · serial ' + p.serial : ''} en ${this.positionLabel(p.posicionId)}` +
+          `${p.serial || p.codigo || p.llantaId} en ${this.positionLabel(p.posicionId)}` +
           (p.llantaActualId
             ? ` (retirada a ${retirementLabel(this.retirementChanges[p.solicitudId!]?.tipo || (p.destinoRetirada ?? 'Inventario'))})`
             : ''),

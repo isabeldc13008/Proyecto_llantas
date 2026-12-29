@@ -42,7 +42,7 @@ public sealed partial class OperacionService
   var positionIds=solicitudes.Select(s=>s.PosicionDestinoId!.Value).ToArray();
   var positions=await db.PosicionesVehiculo.Include(p=>p.EjeVehiculo).ThenInclude(e=>e.Vehiculo).Where(p=>positionIds.Contains(p.Id)).ToDictionaryAsync(p=>p.Id,ct);
   var active=await db.AsignacionesLlantaPosicion.Include(a=>a.Llanta).Include(a=>a.PosicionVehiculo).ThenInclude(p=>p.EjeVehiculo).ThenInclude(e=>e.Vehiculo).Where(a=>a.EsActiva&&positionIds.Contains(a.PosicionVehiculoId)).ToListAsync(ct);
-  KilometrajeOperacion.Validar(kilometraje,vehicle.Kilometraje,active.Select(a=>new SalidaKilometraje(a.Llanta.Codigo,a.PosicionVehiculo.Codigo,a.KilometrajeMontaje)));
+  KilometrajeOperacion.Validar(kilometraje,vehicle.Kilometraje,active.Select(a=>new SalidaKilometraje((string.IsNullOrEmpty(a.Llanta.Serial)?a.Llanta.Codigo:a.Llanta.Serial),a.PosicionVehiculo.Codigo,a.KilometrajeMontaje)));
   var tireIds=solicitudes.Select(s=>s.LlantaId).ToArray();var tires=await db.Llantas.Where(t=>tireIds.Contains(t.Id)).ToDictionaryAsync(t=>t.Id,ct);
   if(tires.Count!=tireIds.Length)throw new ConflictoException("Una llanta asignada ya no está disponible.");
   var activityIds=solicitudes.Where(s=>s.ActividadProgramadaId.HasValue).Select(s=>s.ActividadProgramadaId!.Value).ToArray();

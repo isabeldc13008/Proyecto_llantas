@@ -65,7 +65,7 @@ public sealed partial class OperacionService(LlantasDbContext db) : IOperacionSe
             var assignment=await AsignacionActiva(db.AsignacionesLlantaPosicion.Where(a=>a.PosicionVehiculoId==position.Id&&a.EsActiva),$"posición {position.Codigo}",ct);
             if(assignment is null||assignment.LlantaId!=dto.LlantaId)throw new ConflictoException("La llanta ya no está montada en esa posición. Actualiza el vehículo.");
             var vehicle=position.EjeVehiculo.Vehiculo;
-            var km=KilometrajeOperacion.Validar(dto.Kilometraje,vehicle.Kilometraje,[new(assignment.Llanta.Codigo,position.Codigo,assignment.KilometrajeMontaje)]);
+            var km=KilometrajeOperacion.Validar(dto.Kilometraje,vehicle.Kilometraje,[new((string.IsNullOrEmpty(assignment.Llanta.Serial)?assignment.Llanta.Codigo:assignment.Llanta.Serial),position.Codigo,assignment.KilometrajeMontaje)]);
             var motivo=$"{x.TipoActividad} programada";var observaciones=string.IsNullOrWhiteSpace(dto.Observaciones)?null:dto.Observaciones.Trim();
             var type=x.TipoActividad.Equals("Despinche",StringComparison.OrdinalIgnoreCase)?"DESPINCHE":x.TipoActividad.Equals("Reparación menor",StringComparison.OrdinalIgnoreCase)?"REPARACION_MENOR":"REPARACION";
             var movement=new Movimiento{Numero=$"MOV-{Guid.NewGuid():N}"[..28],Tipo=type,Motivo=motivo,Observaciones=observaciones,CentroId=assignment.Llanta.CentroId,Usuario=usuario,UsuarioCreacion=usuario};
@@ -124,7 +124,7 @@ public sealed partial class OperacionService(LlantasDbContext db) : IOperacionSe
         if(dto.PosicionDestinoId.HasValue && !dto.PosicionOrigenId.HasValue) await ValidarMontajeCoreAsync(dto.LlantaId,dto.PosicionDestinoId.Value,dto.KilometrajeVehiculo,alcance,ct);
         var llanta=await db.Llantas.Include(x=>x.EstadoLlanta).SingleOrDefaultAsync(x=>x.Id==dto.LlantaId && (alcance.VerTodos||alcance.CentroIds.Contains(x.CentroId)),ct)??throw new ConflictoException("La llanta cambió o ya no está disponible en los centros autorizados.");
         if(!llanta.EstadoLlanta.PermiteMontaje && dto.PosicionDestinoId.HasValue && !dto.PosicionOrigenId.HasValue) throw new ConflictoException($"La llanta está en estado {llanta.EstadoLlanta.Nombre} y no permite montaje.");
-        var actual=await AsignacionActiva(db.AsignacionesLlantaPosicion.Where(x=>x.LlantaId==dto.LlantaId&&x.EsActiva),$"llanta {llanta.Codigo}",ct);
+        var actual=await AsignacionActiva(db.AsignacionesLlantaPosicion.Where(x=>x.LlantaId==dto.LlantaId&&x.EsActiva),$"llanta {(string.IsNullOrEmpty(llanta.Serial)?llanta.Codigo:llanta.Serial)}",ct);
         if(dto.PosicionOrigenId.HasValue && actual?.PosicionVehiculoId!=dto.PosicionOrigenId) throw new ConflictoException("La posición origen ya no coincide con la asignación activa.");
         AsignacionLlantaPosicion? ocupante=null;
         PosicionVehiculo? posicionDestino=null;
@@ -147,7 +147,7 @@ public sealed partial class OperacionService(LlantasDbContext db) : IOperacionSe
         if(posicionDestino is not null)AsignacionConsistente(posicionDestino,posicionDestino.LlantaActualId,ocupante is null?[]:[ocupante]);
         var assignments=new[]{actual,ocupante}.Where(x=>x is not null).Cast<AsignacionLlantaPosicion>().DistinctBy(x=>x.Id).ToList();
         var vehicles=assignments.Select(x=>x.PosicionVehiculo.EjeVehiculo.Vehiculo).Concat(new[]{posicionDestino?.EjeVehiculo.Vehiculo,displacedDestination?.EjeVehiculo.Vehiculo}.Where(x=>x is not null).Cast<Vehiculo>()).DistinctBy(x=>x.Id).ToList();
-        foreach(var v in vehicles)KilometrajeOperacion.Validar(dto.KilometrajeVehiculo,v.Kilometraje,assignments.Where(a=>a.PosicionVehiculo.EjeVehiculo.VehiculoId==v.Id).Select(a=>new SalidaKilometraje(a.Llanta.Codigo,a.PosicionVehiculo.Codigo,a.KilometrajeMontaje)));
+        foreach(var v in vehicles)KilometrajeOperacion.Validar(dto.KilometrajeVehiculo,v.Kilometraje,assignments.Where(a=>a.PosicionVehiculo.EjeVehiculo.VehiculoId==v.Id).Select(a=>new SalidaKilometraje((string.IsNullOrEmpty(a.Llanta.Serial)?a.Llanta.Codigo:a.Llanta.Serial),a.PosicionVehiculo.Codigo,a.KilometrajeMontaje)));
         var destinationState=await ObtenerEstadoAsync(dto.PosicionDestinoId.HasValue?"MONTADA":EstadoDestino(ParseDestino(dto.TipoDestino)),ct);
         var operationType=actual is null&&dto.PosicionDestinoId.HasValue?"MONTAJE":actual is not null&&dto.PosicionDestinoId.HasValue?"ROTACION":dto.TipoDestino.ToUpperInvariant() switch{"REPARACION"=>"ENVIO_REPARACION","REENCAUCHE"=>"ENVIO_REENCAUCHE","DISPOSICIONFINAL"=>"DISPOSICION_FINAL",_=>"DESMONTAJE"};
         var mov=new Movimiento{Numero=$"MOV-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}"[..28],Tipo=operationType,Motivo=dto.Motivo,Observaciones=dto.Observaciones,CentroId=inspeccion?posicionDestino!.EjeVehiculo.Vehiculo.CentroId:llanta.CentroId,Usuario=usuario,UsuarioCreacion=usuario};
@@ -167,7 +167,7 @@ public sealed partial class OperacionService(LlantasDbContext db) : IOperacionSe
     { var a=await AsignacionActiva(db.AsignacionesLlantaPosicion.Where(x=>x.PosicionVehiculoId==dto.PosicionId&&x.EsActiva&&(alcance.VerTodos||alcance.CentroIds.Contains(x.Llanta.CentroId))),"posición solicitada",ct)??throw new ConflictoException("La posición no tiene una llanta activa o no pertenece a tus centros autorizados."); return await MoverAsync(new(){LlantaId=a.LlantaId,PosicionOrigenId=dto.PosicionId,TipoDestino=dto.Destino,Motivo=dto.Motivo,KilometrajeVehiculo=dto.KilometrajeVehiculo,Observaciones=dto.Observaciones},usuario,alcance,ct); }
     private static void CerrarAsignacion(AsignacionLlantaPosicion assignment,decimal? odometer,Llanta tire,string usuario)
     {
-        var end=KilometrajeOperacion.Validar(odometer,assignment.PosicionVehiculo.EjeVehiculo.Vehiculo.Kilometraje,[new(tire.Codigo,assignment.PosicionVehiculo.Codigo,assignment.KilometrajeMontaje)]);
+        var end=KilometrajeOperacion.Validar(odometer,assignment.PosicionVehiculo.EjeVehiculo.Vehiculo.Kilometraje,[new((string.IsNullOrEmpty(tire.Serial)?tire.Codigo:tire.Serial),assignment.PosicionVehiculo.Codigo,assignment.KilometrajeMontaje)]);
         assignment.EsActiva=false;assignment.FechaFin=DateTimeOffset.UtcNow;assignment.KilometrajeDesmontaje=end;assignment.KilometrajeRecorrido=assignment.KilometrajeMontaje.HasValue?end-assignment.KilometrajeMontaje:null;assignment.UsuarioModificacion=usuario;
         if(assignment.KilometrajeRecorrido.HasValue)tire.KilometrajeAcumulado+=assignment.KilometrajeRecorrido.Value;
     }

@@ -48,7 +48,7 @@ public sealed class DashboardNovedadesTests(TestApplicationFactory factory) : IC
         var ajeno = await service.ObtenerAsync(null, new(false, []), default);
 
         var profundidad = Assert.Single(propio.MenorProfundidad!);
-        Assert.Equal((llanta.Codigo, 4.5m, "NOV001"), (profundidad.LlantaCodigo, profundidad.ProfundidadMinima, profundidad.Placa));
+        Assert.Equal((llanta.Serial ?? llanta.Codigo, 4.5m, "NOV001"), (profundidad.LlantaCodigo, profundidad.ProfundidadMinima, profundidad.Placa));
         Assert.Equal(new DashboardPendientesDto(1, 1), propio.Pendientes);
         Assert.Empty(ajeno.MenorProfundidad!);
         var inspecciones = propio.Inspecciones!;

@@ -19,7 +19,7 @@ public sealed partial class ServiciosLlantaController
  {
   var a=User.AlcanceCentros();
   return await db.LotesDisposicionFinal.AsNoTracking().Where(l=>l.Activo&&(a.VerTodos||a.CentroIds.Contains(l.CentroOrigenId)||a.CentroIds.Contains(l.CentroDestinoId))).OrderByDescending(l=>l.FechaSalida)
-   .Select(l=>new LoteDisposicionDto(l.Id,l.Codigo,l.CentroOrigenId,l.CentroOrigen.Codigo+" · "+l.CentroOrigen.Nombre,l.CentroDestinoId,l.CentroDestino.Codigo+" · "+l.CentroDestino.Nombre,l.RelevanciaDestino,l.Estado,l.FechaSalida,l.FechaRecepcion,l.FechaCierre,l.UsuarioCreacion,l.Receptor,l.Remision,l.Transportador,l.Observaciones,l.Ordenes.Where(o=>o.Activo).Select(o=>new ItemDisposicionDto(o.Id,o.LlantaId,o.Llanta.Codigo,o.Estado,o.Resultado,o.Observaciones,o.EvaluadoPor,o.FechaEvaluacion,o.Aprobador,o.FechaAprobacion,o.FechaRecepcion,o.FechaDisposicion,o.Proveedor!=null?o.Proveedor.Nombre:null,o.Evidencias.Count(e=>e.Activo))).ToList())).ToListAsync(ct);
+   .Select(l=>new LoteDisposicionDto(l.Id,l.Codigo,l.CentroOrigenId,l.CentroOrigen.Codigo+" · "+l.CentroOrigen.Nombre,l.CentroDestinoId,l.CentroDestino.Codigo+" · "+l.CentroDestino.Nombre,l.RelevanciaDestino,l.Estado,l.FechaSalida,l.FechaRecepcion,l.FechaCierre,l.UsuarioCreacion,l.Receptor,l.Remision,l.Transportador,l.Observaciones,l.Ordenes.Where(o=>o.Activo).Select(o=>new ItemDisposicionDto(o.Id,o.LlantaId,(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial),o.Estado,o.Resultado,o.Observaciones,o.EvaluadoPor,o.FechaEvaluacion,o.Aprobador,o.FechaAprobacion,o.FechaRecepcion,o.FechaDisposicion,o.Proveedor!=null?o.Proveedor.Nombre:null,o.Evidencias.Count(e=>e.Activo))).ToList())).ToListAsync(ct);
  }
  [HttpPost("disposicion/lotes"),Authorize(Policy="ServiciosLlanta.Gestionar")]
  public async Task<ActionResult<LoteDisposicionDto>> CrearLoteDisposicion(CrearLoteDisposicionDto dto,CancellationToken ct)
@@ -48,11 +48,11 @@ public sealed partial class ServiciosLlantaController
    foreach(var o in orders)
    {
     if(!a.Autoriza(o.CentroOrigenId)||!a.Autoriza(o.Llanta.CentroId))throw new UnauthorizedAccessException("Llanta fuera de los centros autorizados.");
-    if(o.LoteDisposicionFinalId.HasValue)throw new ConflictoException($"{o.Llanta.Codigo} ya pertenece al lote {o.LoteDisposicionFinal?.Codigo}.");
-    if(!o.Activo||!o.Llanta.Activo||o.Tipo!=TipoServicioLlanta.DisposicionFinal||o.Resultado!="DISPOSICION"||o.Estado!="APROBADA")throw new ConflictoException($"{o.Llanta.Codigo}: requiere orden activa, evaluación DISPOSICION y aprobación.");
-    if(mounted.Contains(o.LlantaId)||occupied.Contains(o.LlantaId))throw new ConflictoException($"{o.Llanta.Codigo} continúa montada. Debe desmontarse primero.");
-    if(o.Llanta.EstadoLlanta.Codigo=="EN_TRASLADO"||o.Llanta.EstadoLlanta.EsDisposicionFinal)throw new ConflictoException($"{o.Llanta.Codigo}: está en traslado o disposición final.");
-    if(o.CentroOrigenId!=dto.CentroOrigenId||o.Llanta.CentroId!=dto.CentroOrigenId)throw new ConflictoException($"{o.Llanta.Codigo}: las llantas seleccionadas pertenecen a diferentes centros. Cree un lote por centro de origen.");
+    if(o.LoteDisposicionFinalId.HasValue)throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)} ya pertenece al lote {o.LoteDisposicionFinal?.Codigo}.");
+    if(!o.Activo||!o.Llanta.Activo||o.Tipo!=TipoServicioLlanta.DisposicionFinal||o.Resultado!="DISPOSICION"||o.Estado!="APROBADA")throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)}: requiere orden activa, evaluación DISPOSICION y aprobación.");
+    if(mounted.Contains(o.LlantaId)||occupied.Contains(o.LlantaId))throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)} continúa montada. Debe desmontarse primero.");
+    if(o.Llanta.EstadoLlanta.Codigo=="EN_TRASLADO"||o.Llanta.EstadoLlanta.EsDisposicionFinal)throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)}: está en traslado o disposición final.");
+    if(o.CentroOrigenId!=dto.CentroOrigenId||o.Llanta.CentroId!=dto.CentroOrigenId)throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)}: las llantas seleccionadas pertenecen a diferentes centros. Cree un lote por centro de origen.");
    }
    var prefix=$"DSP-{DateTimeOffset.UtcNow.Year}-";var last=await db.LotesDisposicionFinal.Where(l=>l.Codigo.StartsWith(prefix)).OrderByDescending(l=>l.Codigo.Length).ThenByDescending(l=>l.Codigo).Select(l=>l.Codigo).FirstOrDefaultAsync(ct);
    var sequence=last is null?1:int.Parse(last[prefix.Length..])+1;
@@ -76,7 +76,7 @@ public sealed partial class ServiciosLlantaController
   return CambiarLoteDisposicion(id,async lot=>
   {
    var orders=SeleccionarOrdenes(lot,dto.OrdenIds);
-   foreach(var o in orders){if(o.Estado!="EN_TRANSITO_DISPOSICION"||o.FechaRecepcion.HasValue)throw new ConflictoException($"{o.Llanta.Codigo}: ya fue recibida o no está en tránsito.");await ValidarDesmontada(o,ct);if(o.Llanta.CentroId!=lot.CentroDestinoId)throw new ConflictoException($"{o.Llanta.Codigo}: ubicación incompatible con el destino del lote.");}
+   foreach(var o in orders){if(o.Estado!="EN_TRANSITO_DISPOSICION"||o.FechaRecepcion.HasValue)throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)}: ya fue recibida o no está en tránsito.");await ValidarDesmontada(o,ct);if(o.Llanta.CentroId!=lot.CentroDestinoId)throw new ConflictoException($"{(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial)}: ubicación incompatible con el destino del lote.");}
    foreach(var o in orders){await operaciones.MoverAsync(new(){LlantaId=o.LlantaId,TipoDestino="Inventario",Motivo=$"Recepción disposición {lot.Codigo}",Observaciones=lot.Observaciones},User.Username(),User.AlcanceCentros(),ct);o.Estado="PENDIENTE_DISPOSICION";o.FechaRecepcion=DateTimeOffset.UtcNow;o.UsuarioModificacion=User.Username();o.FechaModificacion=DateTimeOffset.UtcNow;}
    lot.Receptor=User.Username();ActualizarEstadoLote(lot);
   },ct);

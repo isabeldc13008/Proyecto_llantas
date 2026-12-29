@@ -171,7 +171,7 @@ export interface AvailableTire {
               <article class="current">
                 <small>ACTUALMENTE INSTALADA</small
                 ><b>{{ p.llantaSerial || p.llantaCodigo || 'Posición libre' }}</b
-                ><span>{{ p.llantaSerial ? 'Código ' + p.llantaCodigo : 'Sin serial' }}</span
+                ><span>{{ p.llantaSerial ? '' : 'Sin serial' }}</span
                 ><span>{{ p.marcaReferencia ?? '—' }}</span
                 ><span
                   >{{ p.estadoLlanta ?? 'Sin llanta' }} ·
@@ -185,9 +185,7 @@ export interface AvailableTire {
               <div class="arrow" aria-hidden="true">↓</div>
               @if (assigned(p.id); as a) {
                 <article class="assigned">
-                  <small>LLANTA ASIGNADA</small><b>{{ a.serial || a.codigo || a.llantaId }}</b
-                  ><span>{{ a.serial && a.codigo ? 'Código ' + a.codigo : '' }}</span
-                  ><span>{{ a.marcaReferencia }} · {{ a.dimension }}</span>
+                  <small>LLANTA ASIGNADA</small><b>{{ a.serial || a.codigo || a.llantaId }}</b><span>{{ a.marcaReferencia }} · {{ a.dimension }}</span>
                   @if (!readonly) {
                     <button type="button" (click)="keep(p.id)">Mantener posición sin cambio</button>
                   }
@@ -271,7 +269,7 @@ export interface AvailableTire {
                   @for (t of options(); track t.id) {
                     <button type="button" (click)="choose(p, t)">
                       <b>{{ t.serial || t.codigo }}</b
-                      ><span>{{ t.serial ? 'Código ' + t.codigo : 'Sin serial' }}</span
+                      ><span>{{ t.serial ? '' : 'Sin serial' }}</span
                       ><span>{{ t.marca }} · {{ t.referencia }} · {{ t.dimension }}</span
                       ><small>Disponible · {{ t.centro }}</small>
                     </button>
@@ -379,7 +377,7 @@ export class MountAssignmentEditor implements OnChanges {
     marca?: string | null,
     dimension?: string | null,
   ) {
-    return [serial && codigo ? 'Código ' + codigo : null, marca, dimension]
+    return [marca, dimension]
       .filter(Boolean)
       .join(' · ');
   }
@@ -396,7 +394,7 @@ export class MountAssignmentEditor implements OnChanges {
           id: p.id,
           code: p.codigo,
           side: p.lado + ' ' + p.ubicacion,
-          tire: p.llantaCodigo ?? 'LIBRE',
+          tire: p.llantaSerial || p.llantaCodigo || 'LIBRE',
           state: p.llantaId ? 'normal' : 'empty',
         })),
       })) ?? []

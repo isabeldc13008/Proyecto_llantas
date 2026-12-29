@@ -24,7 +24,7 @@ public sealed partial class DisposicionService
  {
   f=columna switch{"llanta"=>f with{LlantaIds=null,LlantaTexto=null},"centro"=>f with{CentroId=null,CentroIds=null,CentroTexto=null},"estado"=>f with{Estado=null,Estados=null,EstadoTexto=null},_=>throw new ValidacionException("Columna de filtro no válida.")};
   var q=Desmontadas(Filtrar(Ordenes(a),f));if(columna=="estado"&&!string.IsNullOrWhiteSpace(buscar))q=FiltrarEstadoVisible(q,buscar);var values=columna switch{
-   "llanta"=>q.Select(o=>new {Valor=o.LlantaId.ToString(),Etiqueta=o.Llanta.Codigo+" · "+o.Llanta.Serial}),
+   "llanta"=>q.Select(o=>new {Valor=o.LlantaId.ToString(),Etiqueta=string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial}),
    "centro"=>q.Select(o=>new {Valor=o.CentroOrigenId.ToString(),Etiqueta=o.CentroOrigen.Nombre}),
    _=>q.Select(o=>new {Valor=o.Estado,Etiqueta=o.Estado})};
   values=values.Distinct();if(columna!="estado"&&!string.IsNullOrWhiteSpace(buscar))values=values.Where(x=>x.Etiqueta.Contains(buscar));var total=await values.CountAsync(ct);pagina=Math.Max(1,pagina);var rows=await values.OrderBy(x=>x.Etiqueta).ThenBy(x=>x.Valor).Skip((pagina-1)*40).Take(40).ToListAsync(ct);

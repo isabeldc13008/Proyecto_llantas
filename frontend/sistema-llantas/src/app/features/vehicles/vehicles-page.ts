@@ -68,7 +68,7 @@ export class VehiclesPage implements OnInit {
           id: p.id,
           code: p.codigo,
           side: [p.lado, p.ubicacion].filter(Boolean).join(' · '),
-          tire: p.llantaCodigo ?? undefined,
+          tire: p.llantaSerial || p.llantaCodigo || undefined,
           state: !p.llantaCodigo
             ? 'empty'
             : this.mode === 'scheme'

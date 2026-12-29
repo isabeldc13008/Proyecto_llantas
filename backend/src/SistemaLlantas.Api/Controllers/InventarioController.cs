@@ -90,7 +90,7 @@ public sealed class InventarioController(LlantasDbContext db) : ControllerBase
                 x => new ReservaInventarioDto(
                     x.Id,
                     x.LlantaId,
-                    x.Llanta.Codigo,
+                    (string.IsNullOrEmpty(x.Llanta.Serial)?x.Llanta.Codigo:x.Llanta.Serial),
                     x.PosicionDestinoId,
                     x.TipoDestino,
                     x.Motivo,

@@ -26,7 +26,7 @@ public sealed partial class AnaliticaService
 
     public async Task<DesgasteAnalitica> DesgasteAsync(Guid id, AlcanceCentros a, CancellationToken ct)
     {
-        var tire = await Llantas(new(), a).Where(x => x.Id == id).Select(x => new { x.Id, x.Codigo, x.CentroId }).SingleOrDefaultAsync(ct)
+        var tire = await Llantas(new(), a).Where(x => x.Id == id).Select(x => new { x.Id, Codigo = x.Serial == null || x.Serial == "" ? x.Codigo : x.Serial, x.CentroId }).SingleOrDefaultAsync(ct)
             ?? throw new KeyNotFoundException("Llanta no encontrada en el alcance autorizado.");
         const int limite = 1000;
         var lecturas = await db.InspeccionesDetalle.AsNoTracking().Where(d => d.Activo && d.LlantaId == id
