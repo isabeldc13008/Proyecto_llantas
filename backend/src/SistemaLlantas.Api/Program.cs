@@ -39,7 +39,8 @@ builder.Services.AddAuthorization(o =>
     o.AddPolicy("Operaciones.Solicitar",p=>p.RequireClaim("permiso","operaciones.solicitar","operaciones.ejecutar","operaciones.aprobar"));
     o.AddPolicy("Operaciones.Aprobar",p=>p.RequireRole("ADMINISTRADOR","SUPERVISOR_ADMINISTRADOR","SUPERVISOR").RequireClaim("permiso","operaciones.aprobar"));
     o.AddPolicy("Operaciones.Montar",p=>p.RequireClaim("permiso","operaciones.montar"));
-    o.AddPolicy("ServiciosLlanta.Consultar",p=>p.RequireClaim("permiso","servicios_llanta.consultar","servicios_llanta.gestionar"));
+    o.AddPolicy("ServiciosLlanta.Consultar",p=>p.RequireClaim("permiso","servicios_llanta.consultar","servicios_llanta.gestionar","disposicion.primera_aprobacion","disposicion.aprobacion_final"));
+    o.AddPolicy("ServiciosLlanta.Decidir",p=>p.RequireClaim("permiso","servicios_llanta.gestionar","disposicion.primera_aprobacion","disposicion.aprobacion_final"));
     o.AddPolicy("ServiciosLlanta.Gestionar",p=>p.RequireClaim("permiso","servicios_llanta.gestionar"));
     o.AddPolicy("ServiciosLlanta.Opcionar",p=>p.RequireClaim("permiso","servicios_llanta.opcionar","servicios_llanta.gestionar"));
     o.AddPolicy("CargaMasiva.Importar",p=>p.RequireClaim("permiso","carga_masiva.importar"));
@@ -49,6 +50,8 @@ builder.Services.AddCors(o => o.AddPolicy("Angular", p => p.WithOrigins(builder.
 
 var app = builder.Build();
 if(app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:SeedDevelopmentUsers")) await DevelopmentSecuritySeeder.SeedAsync(app.Services);
+// En desarrollo los crea el sembrado, después de preparar la base.
+if(!app.Environment.IsDevelopment()) await SistemaLlantas.Api.Security.PermisosDisposicion.AsegurarAsync(app.Services);
 app.Use((context, next) =>
 {
     context.Response.OnStarting(() =>

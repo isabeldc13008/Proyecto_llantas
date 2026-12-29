@@ -42,7 +42,7 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         new(o.CentroOrigenId,o.CentroOrigen.Nombre),new(o.Llanta.CentroId,o.Llanta.Centro.Nombre),o.Estado,o.Estado=="APROBADA"&&(db.AsignacionesLlantaPosicion.Any(m=>m.EsActiva&&m.LlantaId==o.LlantaId)||db.PosicionesVehiculo.Any(p=>p.LlantaActualId==o.LlantaId))?"APROBADA_MONTADA":o.Estado=="APROBADA"&&o.CentroOrigen.Relevancia=="R1"?"APROBADA_R1":o.Estado,o.FechaModificacion??o.FechaCreacion,o.EvaluadoPor??o.UsuarioCreacion,o.LoteDisposicionFinalId,
         db.DespachosDisposicionItems.Where(i=>i.Activo&&i.OrdenId==o.Id).Select(i=>(Guid?)i.DespachoId).FirstOrDefault(),o.Evidencias.Count(e=>e.Activo)));
     public static string Etiqueta(string state)=>state switch{
-        "PENDIENTE_EVALUACION_TECNICA"=>"Pendiente de evaluación", "PENDIENTE_APROBACION"=>"Pendiente de aprobación", "APROBADA"=>"Lista para enviar a R1", "APROBADA_R1"=>"Aprobada; ya está en R1", "APROBADA_MONTADA"=>"Aprobada; pendiente de desmontar",
+        "PENDIENTE_EVALUACION_TECNICA"=>"Pendiente de evaluación", "PENDIENTE_APROBACION"=>"Pendiente de primera aprobación", "PENDIENTE_APROBACION_FINAL"=>"Pendiente de autorización final", "APROBADA"=>"Lista para enviar a R1", "APROBADA_R1"=>"Aprobada; ya está en R1", "APROBADA_MONTADA"=>"Aprobada; pendiente de desmontar",
         "EN_TRANSITO_DISPOSICION"=>"En tránsito a R1", "PENDIENTE_DISPOSICION"=>"Recibida; pendiente de disposición", "DISPOSICION_FINAL"=>"Disposición final cerrada",
         "RECHAZADA"=>"Rechazada", "RETORNADA_INVENTARIO"=>"Retornada a inventario", _=>state};
     private async Task<Pagina<OrdenDisposicionDto>> Paginar(IQueryable<OrdenServicioLlanta> q,ConsultaDisposicion f,CancellationToken ct)
@@ -62,7 +62,8 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         var supports=await db.ActasDisposicion.CountAsync(x=>x.Activo&&x.Despacho.Estado!="CERRADO"&&!x.Soportes.Any(s=>s.Activo)&&x.Despacho.Items.Any(i=>i.Orden.CentroOrigenId==x.CentroOrigenId&&q.Any(o=>o.Id==i.OrdenId)),ct);
         ContadorDisposicion C(string key,string label,string unit,int n,string route)=>new(key,label,unit,n,route);
         var counters=new[]{C("EVALUACION","Pendientes de evaluación","llantas",Count("PENDIENTE_EVALUACION_TECNICA"),"/disposicion-final/bandeja?estado=PENDIENTE_EVALUACION_TECNICA"),
-            C("APROBACION","Pendientes de aprobación","llantas",Count("PENDIENTE_APROBACION"),"/disposicion-final/bandeja?estado=PENDIENTE_APROBACION"),
+            C("APROBACION","Pendientes de primera aprobación","llantas",Count("PENDIENTE_APROBACION"),"/disposicion-final/bandeja?estado=PENDIENTE_APROBACION"),
+            C("AUTORIZACION","Pendientes de autorización final","llantas",Count("PENDIENTE_APROBACION_FINAL"),"/disposicion-final/bandeja?estado=PENDIENTE_APROBACION_FINAL"),
             C("LISTAS_R1","Listas para enviar a R1","llantas",await q.CountAsync(o=>o.Estado=="APROBADA"&&!o.LoteDisposicionFinalId.HasValue&&o.CentroOrigen.Relevancia!="R1",ct),"/disposicion-final/lotes/nuevo"),
             C("TRANSITO","En tránsito a R1","llantas",Count("EN_TRANSITO_DISPOSICION"),"/disposicion-final/bandeja?estado=EN_TRANSITO_DISPOSICION"),
             C("PARCIAL","Con recepción parcial","lotes",lots,"/disposicion-final/lotes?estado=RECEPCION_PARCIAL"),
@@ -80,7 +81,9 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         void E(string type,string label,DateTimeOffset? date,string? user,string? note=null,string? reference=null)=>events.Add(new(type,label,date.HasValue?"COMPLETADO":"PENDIENTE",date,user,note,reference));
         E("PROPUESTA","Propuesta",o.FechaOpcionada,o.UsuarioOpciona,o.Motivo);
         E("EVALUACION","Evaluación",o.FechaEvaluacion,o.EvaluadoPor,o.Observaciones);
-        E("APROBACION","Aprobación",o.FechaAprobacion,o.Aprobador);
+        var falta=o.Estado=="PENDIENTE_APROBACION_FINAL";
+        if(falta)E("PRIMERA_APROBACION","Primera aprobación",o.FechaAprobacion,o.Aprobador);
+        E("APROBACION",falta?"Autorización final":"Aprobación",falta?null:o.FechaAprobacion,falta?null:o.Aprobador);
         E("ENVIO","Envío R1",o.FechaEnvio,null,null,o.LoteDisposicionFinalId?.ToString());
         E("RECEPCION","Recepción",o.FechaRecepcion,null);
         var dispatch=row.DespachoId.HasValue?await DespachoAsync(row.DespachoId.Value,a,ct):null;
@@ -89,12 +92,12 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         if(o.Estado is "RECHAZADA" or "RETORNADA_INVENTARIO")events.Add(new("DESENLACE",Etiqueta(o.Estado),o.Estado=="RECHAZADA"?"RECHAZADO":"COMPLETADO",o.FechaModificacion,o.UsuarioModificacion,o.MotivoRechazo??o.Observaciones,null));
         else
         {
-            var currentType=o.Estado switch{"PENDIENTE_EVALUACION_TECNICA"=>"EVALUACION","PENDIENTE_APROBACION"=>"APROBACION","APROBADA"=>"ENVIO","EN_TRANSITO_DISPOSICION"=>"RECEPCION","PENDIENTE_DISPOSICION"=>row.DespachoId.HasValue?"CIERRE":"SISTEMA_VERDE",_=>null};
+            var currentType=o.Estado switch{"PENDIENTE_EVALUACION_TECNICA"=>"EVALUACION","PENDIENTE_APROBACION" or "PENDIENTE_APROBACION_FINAL"=>"APROBACION","APROBADA"=>"ENVIO","EN_TRANSITO_DISPOSICION"=>"RECEPCION","PENDIENTE_DISPOSICION"=>row.DespachoId.HasValue?"CIERRE":"SISTEMA_VERDE",_=>null};
             var current=events.FindIndex(e=>e.Tipo==currentType);
             for(var i=0;i<events.Count;i++)if(!events[i].Fecha.HasValue&&(o.Estado=="DISPOSICION_FINAL"||i<current))events[i]=events[i] with{EstadoVisual="SIN_REGISTRO"};
             if(current>=0)events[current]=events[current] with{EstadoVisual="ACTUAL"};
         }
-        var actions=o.Estado switch{"PENDIENTE_EVALUACION_TECNICA"=>new[]{"EVALUAR"},"PENDIENTE_APROBACION"=>["APROBAR","RECHAZAR"],"APROBADA"=>row.Etiqueta=="APROBADA_MONTADA"?["PROGRAMAR"]:row.Etiqueta=="APROBADA_R1"?["CONFIRMAR_R1"]:["ENVIAR"],"EN_TRANSITO_DISPOSICION"=>["RECIBIR"],"PENDIENTE_DISPOSICION"=>row.DespachoId.HasValue?["VER_DESPACHO"]:["DESPACHAR"],_=>Array.Empty<string>()};
+        var actions=o.Estado switch{"PENDIENTE_EVALUACION_TECNICA"=>new[]{"EVALUAR"},"PENDIENTE_APROBACION" or "PENDIENTE_APROBACION_FINAL"=>["APROBAR","RECHAZAR"],"APROBADA"=>row.Etiqueta=="APROBADA_MONTADA"?["PROGRAMAR"]:row.Etiqueta=="APROBADA_R1"?["CONFIRMAR_R1"]:["ENVIAR"],"EN_TRANSITO_DISPOSICION"=>["RECIBIR"],"PENDIENTE_DISPOSICION"=>row.DespachoId.HasValue?["VER_DESPACHO"]:["DESPACHAR"],_=>Array.Empty<string>()};
         return new(row with{Etiqueta=row.DespachoId.HasValue&&o.Estado!="DISPOSICION_FINAL"?"Enviada a Sistema Verde":Etiqueta(row.Etiqueta)},o.Motivo,o.Observaciones,o.Resultado,events,o.Evidencias.Where(e=>e.Activo).Select(e=>new EvidenciaDisposicion(e.Id,e.NombreArchivo,e.MimeType,e.TamanoBytes,e.FechaCreacion)).ToArray(),actions);
     }
     public async Task<LoteDisposicionDetalleDto?> LoteAsync(Guid id,AlcanceCentros a,CancellationToken ct)

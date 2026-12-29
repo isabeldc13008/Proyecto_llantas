@@ -17,6 +17,18 @@ public sealed partial class MountAuthorizationInspectionTests
     private static ServiciosLlantaController Servicios(IServiceProvider sp,LlantasDbContext db,Guid centro)=>new(db,sp.GetRequiredService<IOperacionService>(),sp.GetRequiredService<ICicloVidaLlantaService>(),sp.GetRequiredService<IWebHostEnvironment>()){ControllerContext=Context("qa-tecnico","TECNICO",centro)};
     private static ServiciosLlantaController.OrdenDto OrdenCreada(ActionResult<ServiciosLlantaController.OrdenDto> result)=>Assert.IsType<ServiciosLlantaController.OrdenDto>(Assert.IsType<CreatedResult>(result.Result).Value);
 
+    // Las dos aprobaciones, con personas distintas; la final queda a nombre del usuario actual.
+    private static async Task<ServiciosLlantaController.OrdenDto> AprobarDosPasos(ServiciosLlantaController c,Guid id,string? motivo=null)
+    {
+        var identidad=(System.Security.Claims.ClaimsIdentity)c.User.Identity!;
+        identidad.AddClaim(new("permiso","disposicion.primera_aprobacion"));identidad.AddClaim(new("permiso","disposicion.aprobacion_final"));
+        var actual=identidad.FindFirst("username")!;identidad.RemoveClaim(actual);var primero=new System.Security.Claims.Claim("username","primer-aprobador");identidad.AddClaim(primero);
+        var parcial=await c.Aprobar(id,Ct);Assert.Equal("PENDIENTE_APROBACION_FINAL",parcial.Estado);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>c.Aprobar(id,Ct));
+        identidad.RemoveClaim(identidad.FindFirst("username")!);identidad.AddClaim(new("username",actual.Value));
+        return motivo is null?await c.Aprobar(id,Ct):await c.AprobarDisposicion(id,new(motivo),Ct);
+    }
+
     private static async Task Foto(LlantasDbContext db,Guid orden)
     {
         db.EvidenciasFlujo.Add(new(){OrdenServicioLlantaId=orden,NombreArchivo="calor.jpg",MimeType="image/jpeg",Ubicacion="qa",Hash="qa"});await db.SaveChangesAsync();
@@ -32,7 +44,7 @@ public sealed partial class MountAuthorizationInspectionTests
         await Assert.ThrowsAsync<ValidacionException>(()=>controller.EvaluarDisposicion(orden.Id,new(false,"Motivo libre","Otro"),Ct));
         await controller.EvaluarDisposicion(orden.Id,new(false,"Corte en el costado","Daño mecánico"),Ct);
         ((System.Security.Claims.ClaimsIdentity)controller.User.Identity!).AddClaim(new("permiso","servicios_llanta.aprobar_propia"));
-        var aprobada=await controller.AprobarDisposicion(orden.Id,new("Daño por sobrecarga"),Ct);
+        var aprobada=await AprobarDosPasos(controller,orden.Id,"Daño por sobrecarga");
         Assert.Equal("APROBADA",aprobada.Estado);Assert.Equal("Daño por sobrecarga",aprobada.Motivo);Assert.StartsWith("Motivo del técnico: Daño mecánico.",aprobada.Observaciones);
     }
 
@@ -43,7 +55,7 @@ public sealed partial class MountAuthorizationInspectionTests
         var orden=OrdenCreada(await controller.Crear(new("DisposicionFinal",t.Id,null,null,"Desgaste",null),Ct));
         await Foto(db,orden.Id);await controller.EvaluarDisposicion(orden.Id,new(false,"Sin recuperación"),Ct);
         ((System.Security.Claims.ClaimsIdentity)controller.User.Identity!).AddClaim(new("permiso","servicios_llanta.aprobar_propia"));
-        var aprobada=await controller.Aprobar(orden.Id,Ct);
+        var aprobada=await AprobarDosPasos(controller,orden.Id);
         Assert.Equal("PENDIENTE_DISPOSICION",aprobada.Estado);
         db.ChangeTracker.Clear();var persisted=await db.OrdenesServicioLlanta.Include(o=>o.LoteDisposicionFinal).SingleAsync(o=>o.Id==orden.Id);
         Assert.NotNull(persisted.FechaRecepcion);Assert.Equal(v.CentroId,persisted.LoteDisposicionFinal!.CentroDestinoId);

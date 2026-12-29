@@ -28,7 +28,12 @@ public sealed partial class DisposicionController(IDisposicionService service,Ll
     {
         var result=await service.DetalleAsync(id,User.AlcanceCentros(),ct);if(result is null)return NotFound();
         var manage=User.HasClaim("permiso","servicios_llanta.gestionar");var evaluate=manage||User.HasClaim("permiso","servicios_llanta.opcionar");
-        return Ok(result with{AccionesPermitidas=result.AccionesPermitidas.Where(x=>x.StartsWith("VER_")||x=="EVALUAR"&&evaluate||x!="EVALUAR"&&manage).ToArray()});
+        var primera=User.HasClaim("permiso",PermisosDisposicion.Primera);var final=User.HasClaim("permiso",PermisosDisposicion.Final);
+        var segundo=result.Orden.Estado=="PENDIENTE_APROBACION_FINAL";
+        // Quien dio la primera aprobación no puede dar la final.
+        var yaAprobo=segundo&&result.Eventos.Any(e=>e.Tipo=="PRIMERA_APROBACION"&&e.Responsable==User.Username());
+        bool Permitida(string x)=>x switch{"EVALUAR"=>evaluate,"APROBAR"=>segundo?final&&!yaAprobo:primera,"RECHAZAR"=>segundo?final:primera||final,_=>x.StartsWith("VER_")||manage};
+        return Ok(result with{AccionesPermitidas=result.AccionesPermitidas.Where(Permitida).ToArray()});
     }
     [HttpGet("lotes")] public Task<Pagina<LoteDisposicionDetalleDto>> Lotes([FromQuery]ConsultaDisposicion filtro,CancellationToken ct)=>service.LotesAsync(filtro,User.AlcanceCentros(),ct);
     [HttpGet("lotes/{id:guid}")] public async Task<IActionResult> Lote(Guid id,CancellationToken ct)=>await service.LoteAsync(id,User.AlcanceCentros(),ct) is {} result?Ok(result with{PuedeRecibir=result.PuedeRecibir&&User.HasClaim("permiso","servicios_llanta.gestionar")}):NotFound();

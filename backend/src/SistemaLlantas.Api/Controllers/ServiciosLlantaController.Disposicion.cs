@@ -40,7 +40,7 @@ public sealed partial class ServiciosLlantaController
     }
 
     // El administrador confirma el motivo del técnico o lo reemplaza por otro de la lista.
-    [HttpPost("{id:guid}/aprobar-disposicion"),Authorize(Policy="ServiciosLlanta.Gestionar")]
+    [HttpPost("{id:guid}/aprobar-disposicion"),Authorize(Policy="ServiciosLlanta.Decidir")]
     public async Task<OrdenDto> AprobarDisposicion(Guid id,AprobarDisposicionDto dto,CancellationToken ct)
     {
         ValidarMotivo(dto?.Motivo);
@@ -50,6 +50,30 @@ public sealed partial class ServiciosLlantaController
         x.Observaciones=CambiarMotivo(x,dto!.Motivo,x.Observaciones??string.Empty,"Motivo del técnico");
         return await Aprobar(id,ct);
     }
+    /// <summary>Registra el paso que corresponde; devuelve true solo cuando ya es la autorización final.</summary>
+    private bool AplicarPasoDisposicion(OrdenServicioLlanta x)
+    {
+        if(x.Estado=="PENDIENTE_APROBACION_FINAL")
+        {
+            Exigir(PermisosDisposicion.Final,"No tienes permiso para la autorización final de disposición.");
+            if(x.Aprobador==User.Username())throw new UnauthorizedAccessException("La autorización final debe darla una persona distinta de quien hizo la primera aprobación.");
+            return true;
+        }
+        Exigir(PermisosDisposicion.Primera,"No tienes permiso para la primera aprobación de disposición.");
+        var nota=$" Primera aprobación: {User.Username()}.";
+        var concepto=x.Observaciones??string.Empty;
+        x.Observaciones=(concepto[..Math.Min(concepto.Length,1000-nota.Length)]+nota).Trim();
+        x.Estado="PENDIENTE_APROBACION_FINAL";x.Aprobador=User.Username();x.FechaAprobacion=DateTimeOffset.UtcNow;x.UsuarioModificacion=User.Username();x.FechaModificacion=DateTimeOffset.UtcNow;
+        return false;
+    }
+    private void ExigirDecision(OrdenServicioLlanta x)
+    {
+        if(x.Tipo!=TipoServicioLlanta.DisposicionFinal){ExigirGestion();return;}
+        if(x.Estado=="PENDIENTE_APROBACION"&&User.HasClaim("permiso",PermisosDisposicion.Primera))return;
+        Exigir(PermisosDisposicion.Final,"No tienes permiso para rechazar esta disposición.");
+    }
+    private void ExigirGestion()=>Exigir("servicios_llanta.gestionar","No tienes permiso para gestionar esta orden.");
+    private void Exigir(string permiso,string mensaje){if(!User.HasClaim("permiso",permiso))throw new UnauthorizedAccessException(mensaje);}
     private static void ValidarMotivo(string? motivo)
     {
         if(motivo is not null&&!MotivosDisposicion.Todos.Contains(motivo))throw new ValidacionException("Selecciona un motivo de la lista.");

@@ -7,7 +7,7 @@ public sealed partial class DisposicionService
 {
  private static IQueryable<OrdenServicioLlanta> FiltrarEstadoVisible(IQueryable<OrdenServicioLlanta> q,string term)
  {
-  string[] estados=["PENDIENTE_EVALUACION_TECNICA","PENDIENTE_APROBACION","APROBADA","EN_TRANSITO_DISPOSICION","PENDIENTE_DISPOSICION","DISPOSICION_FINAL","RECHAZADA","RETORNADA_INVENTARIO"];
+  string[] estados=["PENDIENTE_EVALUACION_TECNICA","PENDIENTE_APROBACION","PENDIENTE_APROBACION_FINAL","APROBADA","EN_TRANSITO_DISPOSICION","PENDIENTE_DISPOSICION","DISPOSICION_FINAL","RECHAZADA","RETORNADA_INVENTARIO"];
   var compare=System.Globalization.CultureInfo.GetCultureInfo("es").CompareInfo;
   var matches=estados.Where(s=>compare.IndexOf(Etiqueta(s),term.Trim(),System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace)>=0).ToArray();
   var code=term.Trim().Replace(" ","_");
