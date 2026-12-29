@@ -31,6 +31,9 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         else if(!string.IsNullOrWhiteSpace(f.Estado))q=q.Where(o=>o.Estado==f.Estado);
         return q;
     }
+    // Una llanta todavía montada no está físicamente en disposición: reaparece al desmontarla.
+    private IQueryable<OrdenServicioLlanta> Desmontadas(IQueryable<OrdenServicioLlanta> q)=>q.Where(o=>o.Estado=="DISPOSICION_FINAL"
+        ||(!db.AsignacionesLlantaPosicion.Any(m=>m.EsActiva&&m.LlantaId==o.LlantaId)&&!db.PosicionesVehiculo.Any(p=>p.LlantaActualId==o.LlantaId)));
     private IQueryable<OrdenServicioLlanta> Disponibles(IQueryable<OrdenServicioLlanta> q)=>q.Where(o=>o.Estado=="PENDIENTE_DISPOSICION"&&o.FechaRecepcion.HasValue&&o.LoteDisposicionFinalId.HasValue
         &&o.LoteDisposicionFinal!.RelevanciaDestino=="R1"&&o.Llanta.CentroId==o.LoteDisposicionFinal.CentroDestinoId
         &&!db.DespachosDisposicionItems.Any(i=>i.Activo&&i.OrdenId==o.Id)
@@ -47,12 +50,12 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         var total=await q.CountAsync(ct);var rows=await Proyectar(Ordenar(q,f).ThenBy(o=>o.Id).Skip((f.Pagina-1)*f.Tamano).Take(f.Tamano)).ToListAsync(ct);
         return new(rows.Select(o=>o with{Etiqueta=o.DespachoId.HasValue&&o.Estado!="DISPOSICION_FINAL"?"Enviada a Sistema Verde":Etiqueta(o.Estado)}).ToArray(),f.Pagina,f.Tamano,total);
     }
-    public Task<Pagina<OrdenDisposicionDto>> OrdenesAsync(ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)=>Paginar(Filtrar(Ordenes(a),f),f,ct);
+    public Task<Pagina<OrdenDisposicionDto>> OrdenesAsync(ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)=>Paginar(Desmontadas(Filtrar(Ordenes(a),f)),f,ct);
     public Task<Pagina<OrdenDisposicionDto>> DisponiblesAsync(ConsultaDisposicion f,Guid centroR1Id,AlcanceCentros a,CancellationToken ct)
         =>Paginar(Disponibles(Filtrar(Ordenes(a),f with{Estado=null})).Where(o=>o.Llanta.CentroId==centroR1Id),f,ct);
     public async Task<ResumenDisposicionDto> ResumenAsync(ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)
     {
-        var q=Filtrar(Ordenes(a),f with{Estado=null});var states=await q.GroupBy(o=>o.Estado).Select(g=>new{Estado=g.Key,Total=g.Count()}).ToListAsync(ct);
+        var q=Desmontadas(Filtrar(Ordenes(a),f with{Estado=null}));var states=await q.GroupBy(o=>o.Estado).Select(g=>new{Estado=g.Key,Total=g.Count()}).ToListAsync(ct);
         int Count(string s)=>states.FirstOrDefault(x=>x.Estado==s)?.Total??0;
         var available=await Disponibles(q).CountAsync(ct);
         var lots=await db.LotesDisposicionFinal.CountAsync(l=>l.Activo&&l.Ordenes.Any(o=>o.Activo&&o.FechaRecepcion.HasValue)&&l.Ordenes.Any(o=>o.Activo&&!o.FechaRecepcion.HasValue)&&q.Any(o=>o.LoteDisposicionFinalId==l.Id),ct);

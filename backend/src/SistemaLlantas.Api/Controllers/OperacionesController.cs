@@ -76,13 +76,14 @@ public sealed partial class OperacionesController(IOperacionService service,ICic
         if(dto.KilometrajeVehiculo<0||dto.KilometrajeVehiculo>9999999999999999.99m)throw new ValidacionException("El kilometraje debe ser mayor o igual a cero y admitir como máximo 16 dígitos enteros.");
         if(dto.Asignaciones is not null&&dto.Asignaciones.Any(x=>x is null))throw new ValidacionException("Cada asignación debe contener una posición y una llanta válidas.");
         if(dto.Asignaciones is not null)return await SolicitarJuego(dto,ct);
+        if(dto.Rotaciones is not null)return await SolicitarRotacion(dto,ct);
         if(dto.Tipo.Equals("Reemplazar llanta",StringComparison.OrdinalIgnoreCase)||dto.Tipo.Equals("Cambio de juego",StringComparison.OrdinalIgnoreCase))throw new ValidacionException("La operación requiere sus asignaciones.");
         if((dto.TipoDestino??string.Empty).Replace("ó","o").Equals("DisposicionFinal",StringComparison.OrdinalIgnoreCase)||dto.Tipo.Equals("Disposición final",StringComparison.OrdinalIgnoreCase))throw new ValidacionException("La disposición final debe gestionarse desde su módulo para garantizar evaluación técnica, aprobación, traslado, evidencia y cierre.");
         if(dto.LlantaId==Guid.Empty)throw new ValidacionException("Selecciona una llanta válida.");
         if(dto.PosicionOrigenId==Guid.Empty||dto.PosicionDestinoId==Guid.Empty)throw new ValidacionException("Selecciona una posición válida.");
         if(dto.Tipo.Equals("Montaje",StringComparison.OrdinalIgnoreCase)&&!dto.PosicionDestinoId.HasValue)throw new ValidacionException("El montaje requiere una posición destino.");
         if(!(dto.PosicionDestinoId.HasValue&&!dto.PosicionOrigenId.HasValue)&&!dto.CentroDestinoId.HasValue&&string.IsNullOrWhiteSpace(dto.TipoDestino))throw new ValidacionException("El tipo de destino es obligatorio.");
-        if(dto.ActividadProgramadaId.HasValue&&await db.SolicitudesOperacion.AnyAsync(s=>s.ActividadProgramadaId==dto.ActividadProgramadaId&&s.GrupoOperacionId.HasValue,ct))throw new ValidacionException("Ejecuta las llantas asignadas desde la programación; no se permite sustituirlas.");
+        if(dto.ActividadProgramadaId.HasValue&&await db.SolicitudesOperacion.AnyAsync(s=>s.ActividadProgramadaId==dto.ActividadProgramadaId&&s.GrupoOperacionId.HasValue&&s.Tipo!="Rotación",ct))throw new ValidacionException("Ejecuta las llantas asignadas desde la programación; no se permite sustituirlas.");
         if(dto.Tipo.Contains("rot",StringComparison.OrdinalIgnoreCase)&&(dto.CentroDestinoId.HasValue||dto.TipoDestino!="Posicion"||(!string.IsNullOrEmpty(dto.DestinoDesplazada)&&dto.DestinoDesplazada!="Posicion")))throw new ValidacionException("La rotación solo cambia posiciones dentro del mismo vehículo.");
         if(dto.Tipo.Contains("rot",StringComparison.OrdinalIgnoreCase)&&(!dto.PosicionOrigenId.HasValue||!dto.PosicionDestinoId.HasValue||dto.PosicionOrigenId==dto.PosicionDestinoId))throw new ValidacionException("Selecciona origen ocupado y otra posición del mismo vehículo.");
         var mounting=dto.PosicionDestinoId.HasValue&&!dto.PosicionOrigenId.HasValue;

@@ -89,9 +89,9 @@ export class MovementsPage implements OnInit {
   vehicleId = '';
   type = 'Montaje';
   tireId = '';
-  destinationPositionId = '';
+  /** Posición de origen → posición destino de cada llanta que se mueve. */
+  rotation: Record<string, string> = {};
   destinationCenterId = '';
-  displacedDestination = '';
   reason = '';
   notes = '';
   mileage: number | null = null;
@@ -251,6 +251,14 @@ export class MovementsPage implements OnInit {
     );
   }
   canSubmitOperation() {
+    if (this.type === 'Rotación')
+      return (
+        !this.busy() &&
+        !this.activityPending() &&
+        this.mileageReady() &&
+        !!this.reason.trim() &&
+        !this.rotationError()
+      );
     return (
       !this.busy() &&
       !this.activityPending() &&
@@ -258,9 +266,6 @@ export class MovementsPage implements OnInit {
       !!this.reason.trim() &&
       !!this.selectedPosition() &&
       !!this.tireId &&
-      (this.type !== 'Rotación' ||
-        (!!this.destinationPositionId &&
-          this.destinationPositionId !== this.selectedPosition()?.id)) &&
       (!['Desmontaje', 'Reemplazar llanta'].includes(this.type) || !!this.removalDestination) &&
       (!(this.type === 'Traslado' || this.removalDestination === 'Traslado') ||
         !!this.destinationCenterId)
@@ -308,10 +313,72 @@ export class MovementsPage implements OnInit {
         })),
       })) ?? [],
   );
-  destinationOccupant() {
-    return this.type === 'Rotación'
-      ? (this.positions().find((p) => p.id === this.destinationPositionId && p.llantaId) ?? null)
-      : null;
+  setRotation(from: string, to: string) {
+    const next = { ...this.rotation, [from]: to };
+    if (!to) delete next[from];
+    this.rotation = next;
+  }
+  rotationMoves() {
+    return this.positions()
+      .filter((p) => p.llantaId && this.rotation[p.id])
+      .map((p) => ({
+        llantaId: p.llantaId!,
+        posicionOrigenId: p.id,
+        posicionDestinoId: this.rotation[p.id],
+      }));
+  }
+  /** Llanta que llegaría a la posición con los movimientos elegidos. */
+  rotationIncoming(positionId: string) {
+    return this.positions()
+      .filter((p) => this.rotation[p.id] === positionId)
+      .map((p) => p.llantaCodigo)
+      .join(', ');
+  }
+  /** Vacío cuando la rotación está completa; nada se intercambia automáticamente. */
+  rotationError(): string {
+    const moves = this.rotationMoves();
+    if (!moves.length) return 'Elige al menos una llanta y su nueva posición.';
+    const targets = new Set<string>();
+    for (const move of moves) {
+      const target = this.positions().find((p) => p.id === move.posicionDestinoId);
+      if (targets.has(move.posicionDestinoId))
+        return `Dos llantas no pueden ir a la posición ${target?.codigo}.`;
+      targets.add(move.posicionDestinoId);
+      if (target?.llantaId && !this.rotation[target.id])
+        return `La posición ${target.codigo} tiene la llanta ${target.llantaCodigo}: indica a dónde va.`;
+    }
+    return '';
+  }
+  private async submitRotation() {
+    if (!this.mileageValid()) return;
+    if (!this.reason.trim()) return this.notify('error', 'El motivo es obligatorio.');
+    if (this.rotationError()) return this.notify('error', this.rotationError());
+    const moves = this.rotationMoves();
+    const [first, second] = moves;
+    const swap =
+      moves.length === 2 &&
+      first.posicionDestinoId === second.posicionOrigenId &&
+      second.posicionDestinoId === first.posicionOrigenId;
+    const common = {
+      tipo: 'Rotación',
+      motivo: this.reason,
+      observaciones: this.notes || null,
+      kilometrajeVehiculo: this.mileage,
+      actividadProgramadaId: this.activityId || null,
+    };
+    // Un movimiento a una posición libre o un cruce entre dos usa la solicitud simple.
+    await this.sendOperation(
+      moves.length === 1 || swap
+        ? {
+            ...common,
+            ...first,
+            tipoDestino: 'Posicion',
+            llantaDesplazadaId: swap ? second.llantaId : null,
+            posicionDestinoDesplazadaId: swap ? first.posicionOrigenId : null,
+            destinoDesplazada: swap ? 'Posicion' : null,
+          }
+        : { ...common, rotaciones: moves },
+    );
   }
   async ngOnInit() {
     this.activityId = this.route.snapshot.queryParamMap.get('actividadId') ?? '';
@@ -432,9 +499,8 @@ export class MovementsPage implements OnInit {
   resetSelection() {
     this.selectedPosition.set(null);
     this.tireId = '';
-    this.destinationPositionId = '';
+    this.rotation = {};
     this.destinationCenterId = '';
-    this.displacedDestination = '';
     this.removalDestination = '';
   }
   private resetForm() {
@@ -445,6 +511,7 @@ export class MovementsPage implements OnInit {
   }
   async submit() {
     if (this.busy() || this.activityPending()) return;
+    if (this.type === 'Rotación') return this.submitRotation();
     const source = this.selectedPosition();
     if (!this.tireId || (this.type !== 'Montaje' && !source))
       return this.notify('error', 'Selecciona la llanta o posición origen.');
@@ -477,18 +544,7 @@ export class MovementsPage implements OnInit {
       ];
       return this.submitSet('Reemplazar llanta');
     }
-    if (
-      this.type === 'Rotación' &&
-      (!this.destinationPositionId || this.destinationPositionId === source?.id)
-    )
-      return this.notify('error', 'Selecciona otra posición del mismo vehículo.');
-    const destination =
-      this.type === 'Montaje'
-        ? source?.id
-        : this.type === 'Rotación'
-          ? this.destinationPositionId
-          : null;
-    const occupied = this.destinationOccupant();
+    const destination = this.type === 'Montaje' ? source?.id : null;
 
     const body = {
       tipo: this.type,
@@ -500,14 +556,17 @@ export class MovementsPage implements OnInit {
         this.type === 'Traslado' || this.removalDestination === 'Traslado'
           ? this.destinationCenterId
           : null,
-      llantaDesplazadaId: occupied?.llantaId ?? null,
-      posicionDestinoDesplazadaId: this.type === 'Rotación' && occupied ? source?.id : null,
-      destinoDesplazada: this.type === 'Rotación' && occupied ? 'Posicion' : null,
+      llantaDesplazadaId: null,
+      posicionDestinoDesplazadaId: null,
+      destinoDesplazada: null,
       motivo: this.reason,
       observaciones: this.notes || null,
       kilometrajeVehiculo: this.mileage,
       actividadProgramadaId: this.activityId || null,
     };
+    await this.sendOperation(body);
+  }
+  private async sendOperation(body: object) {
     this.startSending();
     try {
       const result = await this.send<RequestRow>('/api/operaciones/solicitudes', body);

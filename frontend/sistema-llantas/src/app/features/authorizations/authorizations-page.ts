@@ -158,6 +158,15 @@ interface Request {
             <h2>{{ label(r.tipo) }} · {{ r.estado }}</h2>
             <button [disabled]="saving()" (click)="selected.set(null)">Cerrar</button>
           </header>
+          @if (!isMount(r) && r.grupoOperacionId) {
+            <section aria-label="Movimientos de la rotación">
+              <h3>Movimientos de la rotación</h3>
+              <p>Se aprueban o rechazan todos juntos.</p>
+              @for (row of groupRows(); track row.id) {
+                <p>{{ row.llanta }}: {{ row.posicionOrigen }} → {{ row.posicionDestino }}</p>
+              }
+            </section>
+          }
           @if (isMount(r)) {
             <section aria-label="Posiciones del trabajo">
               <h3>Revisión por posición</h3>

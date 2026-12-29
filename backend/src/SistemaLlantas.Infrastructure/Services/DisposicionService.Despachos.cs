@@ -31,6 +31,7 @@ public sealed partial class DisposicionService
             await ValidarDesmontadas(orders.Select(o=>o.LlantaId).ToArray(),ct);
             var d=new DespachoDisposicion{CentroR1=r1,Proveedor=provider,FechaSalida=dto.FechaSalida,Transportador=dto.Transportador.Trim(),Placa=dto.Placa.Trim(),Remision=dto.Remision,Observaciones=dto.Observaciones,IdempotencyKey=dto.IdempotencyKey,SolicitudHash=hash,UsuarioCreacion=user};
             d.Codigo=$"SV-{DateTimeOffset.UtcNow.Year}-{d.Id:N}";
+            if(string.IsNullOrWhiteSpace(d.Remision))d.Remision=$"REM-SV-{DateTimeOffset.UtcNow.Year}-{d.Id.ToString("N")[..8].ToUpperInvariant()}";
             foreach(var o in orders)d.Items.Add(new(){Orden=o,LoteEntrada=o.LoteDisposicionFinal!,UsuarioCreacion=user});
             foreach(var group in orders.GroupBy(o=>o.CentroOrigenId))
             {

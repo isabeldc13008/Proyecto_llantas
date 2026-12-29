@@ -23,7 +23,7 @@ public sealed partial class DisposicionService
  public async Task<Pagina<ValorFiltroDisposicion>> FiltrosAsync(string columna,string? buscar,int pagina,ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)
  {
   f=columna switch{"llanta"=>f with{LlantaIds=null,LlantaTexto=null},"centro"=>f with{CentroId=null,CentroIds=null,CentroTexto=null},"estado"=>f with{Estado=null,Estados=null,EstadoTexto=null},_=>throw new ValidacionException("Columna de filtro no válida.")};
-  var q=Filtrar(Ordenes(a),f);if(columna=="estado"&&!string.IsNullOrWhiteSpace(buscar))q=FiltrarEstadoVisible(q,buscar);var values=columna switch{
+  var q=Desmontadas(Filtrar(Ordenes(a),f));if(columna=="estado"&&!string.IsNullOrWhiteSpace(buscar))q=FiltrarEstadoVisible(q,buscar);var values=columna switch{
    "llanta"=>q.Select(o=>new {Valor=o.LlantaId.ToString(),Etiqueta=o.Llanta.Codigo+" · "+o.Llanta.Serial}),
    "centro"=>q.Select(o=>new {Valor=o.CentroOrigenId.ToString(),Etiqueta=o.CentroOrigen.Nombre}),
    _=>q.Select(o=>new {Valor=o.Estado,Etiqueta=o.Estado})};
