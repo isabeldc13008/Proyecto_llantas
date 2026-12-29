@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
@@ -109,7 +109,7 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         var montaje = await db.AsignacionesLlantaPosicion.AsNoTracking().Include(x => x.Llanta)
             .FirstAsync(x => x.Activo && x.EsActiva && !db.OrdenesServicioLlanta.Any(o => o.LlantaId == x.LlantaId));
         Assert.Contains(montaje.LlantaId, await ElegibilidadReencauche.Consulta(db).Select(x => x.Id).ToListAsync());
-        var orden = new OrdenServicioLlanta { Tipo = tipo, Resultado = tipo == TipoServicioLlanta.DisposicionFinal ? "DISPOSICION" : null, Estado = "PENDIENTE_APROBACION", LlantaId = montaje.LlantaId, CentroOrigenId = montaje.Llanta.CentroId, Motivo = "QA", Solicitante = "qa", UsuarioOpciona = "qa", Elegible = true };
+        var orden = new OrdenServicioLlanta { Tipo = tipo, Resultado = tipo == TipoServicioLlanta.DisposicionFinal ? "DISPOSICION" : null, Estado = tipo == TipoServicioLlanta.DisposicionFinal ? "PENDIENTE_APROBACION_FINAL" : "PENDIENTE_APROBACION", Aprobador = tipo == TipoServicioLlanta.DisposicionFinal ? "primer-aprobador" : null, LlantaId = montaje.LlantaId, CentroOrigenId = montaje.Llanta.CentroId, Motivo = "QA", Solicitante = "qa", UsuarioOpciona = "qa", Elegible = true };
         db.Add(orden);
         await db.SaveChangesAsync();
         async Task<bool> Pendiente() => (await client.GetStringAsync("/api/programacion/necesidades")).Contains(orden.Id.ToString());

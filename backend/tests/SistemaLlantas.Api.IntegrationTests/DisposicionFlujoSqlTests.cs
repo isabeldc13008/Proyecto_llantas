@@ -32,7 +32,7 @@ public sealed class DisposicionFlujoSqlTests
             var op=new OperacionService(db);var cycle=new CicloVidaLlantaService(db,new LlantaService(db));
             // File endpoints are exercised by DisposicionService; this controller path does not use hosting.
             var controller=new ServiciosLlantaController(db,op,cycle,null!);
-            void User(string username,Guid center)=>controller.ControllerContext=new ControllerContext{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("username",username),new Claim("centro_id",center.ToString())},"test"))}};
+            void User(string username,Guid center)=>controller.ControllerContext=new ControllerContext{HttpContext=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("username",username),new Claim("centro_id",center.ToString()),new Claim("permiso","disposicion.primera_aprobacion"),new Claim("permiso","disposicion.aprobacion_final")},"test"))}};
             User("tecnico",origin.Id);var ids=new List<Guid>();
             var queryService=new DisposicionService(db,op,new ConfigurationBuilder().Build());var proposalController=new DisposicionController(queryService,db){ControllerContext=controller.ControllerContext};
             var batch=new CrearPropuestasDisposicion(tires.Take(2).Select(t=>new ItemPropuestaDisposicion(Guid.NewGuid(),t.Id)).ToArray(),"Propuesta común","Observación común");
@@ -52,6 +52,7 @@ public sealed class DisposicionFlujoSqlTests
             }
             await Assert.ThrowsAsync<ValidacionException>(async()=>await controller.Crear(new("DisposicionFinal",tires[17].Id,null,null,"No inspección",null,"INSPECCION"),default));
             User("aprobador",origin.Id);foreach(var id in ids)await controller.Aprobar(id,default);
+            User("administrador",origin.Id);foreach(var id in ids)await controller.Aprobar(id,default);
             Assert.Single((await queryService.FiltrosAsync("estado","Lista para enviar a R1",1,new(),new(false,[origin.Id]),default)).Items); Assert.Equal(18,(await queryService.OrdenesAsync(new(EstadoTexto:"Lista para enviar a R1"),new(false,[origin.Id]),default)).TotalItems); var evidence=new EvidenciaFlujo{OrdenServicioLlantaId=ids[0],NombreArchivo="historico.pdf",MimeType="application/pdf",Ubicacion="historico.pdf",Hash="test"};db.EvidenciasFlujo.Add(evidence);await db.SaveChangesAsync(); var result=await controller.CrearLoteDisposicion(new(ids,origin.Id,r1.Id,DateTimeOffset.UtcNow,"REM-TEST","Transportes",null,Guid.NewGuid().ToString(),"ABC123"),default);
             var lot=Assert.IsType<ServiciosLlantaController.LoteDisposicionDto>(Assert.IsType<CreatedResult>(result.Result).Value);
             User("receptor",r1.Id);await controller.RecibirLoteDisposicion(lot.Id,new(ids.Take(15).ToArray()),default);
