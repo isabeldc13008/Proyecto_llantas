@@ -14,7 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { MultiSelectFilter } from '../../shared/multi-select-filter';
 import { DispositionApi } from './disposition-api';
-import { EligibleTire, Provider, failure } from './disposition-models';
+import { EligibleTire, MOTIVOS, Provider, failure } from './disposition-models';
 
 @Component({
   selector: 'app-disposition-proposal',
@@ -48,6 +48,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
   page = 1;
   more = false;
   search = '';
+  readonly motivos = MOTIVOS;
   reason = '';
   providerId = '';
   file: File | null = null;

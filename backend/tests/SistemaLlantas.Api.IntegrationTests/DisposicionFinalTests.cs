@@ -17,6 +17,24 @@ public sealed partial class MountAuthorizationInspectionTests
     private static ServiciosLlantaController Servicios(IServiceProvider sp,LlantasDbContext db,Guid centro)=>new(db,sp.GetRequiredService<IOperacionService>(),sp.GetRequiredService<ICicloVidaLlantaService>(),sp.GetRequiredService<IWebHostEnvironment>()){ControllerContext=Context("qa-tecnico","TECNICO",centro)};
     private static ServiciosLlantaController.OrdenDto OrdenCreada(ActionResult<ServiciosLlantaController.OrdenDto> result)=>Assert.IsType<ServiciosLlantaController.OrdenDto>(Assert.IsType<CreatedResult>(result.Result).Value);
 
+    private static async Task Foto(LlantasDbContext db,Guid orden)
+    {
+        db.EvidenciasFlujo.Add(new(){OrdenServicioLlantaId=orden,NombreArchivo="calor.jpg",MimeType="image/jpeg",Ubicacion="qa",Hash="qa"});await db.SaveChangesAsync();
+    }
+
+    [Fact]public async Task Disposicion_SinFotoNoSeEvaluaYElAdministradorPuedeCambiarElMotivo()
+    {
+        _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,_)=await Setup(db);var controller=Servicios(sp,db,v.CentroId);
+        var orden=OrdenCreada(await controller.Crear(new("DisposicionFinal",t.Id,null,null,"Desgaste normal",null),Ct));
+        await Assert.ThrowsAsync<ValidacionException>(()=>controller.EvaluarDisposicion(orden.Id,new(false,"Sin foto","Daño mecánico"),Ct));
+        db.ChangeTracker.Clear();await Foto(db,orden.Id);
+        await Assert.ThrowsAsync<ValidacionException>(()=>controller.EvaluarDisposicion(orden.Id,new(false,"Motivo libre","Otro"),Ct));
+        await controller.EvaluarDisposicion(orden.Id,new(false,"Corte en el costado","Daño mecánico"),Ct);
+        ((System.Security.Claims.ClaimsIdentity)controller.User.Identity!).AddClaim(new("permiso","servicios_llanta.aprobar_propia"));
+        var aprobada=await controller.AprobarDisposicion(orden.Id,new("Daño por sobrecarga"),Ct);
+        Assert.Equal("APROBADA",aprobada.Estado);Assert.Equal("Daño por sobrecarga",aprobada.Motivo);Assert.StartsWith("Motivo del técnico: Daño mecánico.",aprobada.Observaciones);
+    }
+
     [Theory][InlineData(true)][InlineData(false)]
     public async Task Disposicion_EvaluacionDefineRutaTerminalYNoSeRepite(bool reutilizable)
     {
@@ -24,6 +42,7 @@ public sealed partial class MountAuthorizationInspectionTests
         var orden=OrdenCreada(await controller.Crear(new("DisposicionFinal",t.Id,null,null,"Candidata",null),Ct));
         Assert.Equal("PENDIENTE_EVALUACION_TECNICA",orden.Estado);
         await Assert.ThrowsAsync<ConflictoException>(()=>controller.Aprobar(orden.Id,Ct));
+        if(!reutilizable)await Foto(db,orden.Id);
         var result=await controller.EvaluarDisposicion(orden.Id,new(reutilizable,"Concepto técnico QA"),Ct);
         Assert.Equal(reutilizable?"REUTILIZABLE":"DISPOSICION",result.Resultado);
         Assert.Equal(reutilizable?"RETORNADA_INVENTARIO":"PENDIENTE_APROBACION",result.Estado);

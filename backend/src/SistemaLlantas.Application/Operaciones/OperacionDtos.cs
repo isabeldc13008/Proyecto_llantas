@@ -40,9 +40,11 @@ public sealed class CrearSolicitudOperacionDto
 {
  public Guid? VehiculoId {get;init;}
  public IReadOnlyList<AsignacionMontajeDto>? Asignaciones {get;init;}
+ public IReadOnlyList<MovimientoRotacionDto>? Rotaciones {get;init;}
  public string Tipo {get;init;}="Movimiento";public Guid LlantaId {get;init;}public Guid? PosicionOrigenId {get;init;}public Guid? PosicionDestinoId {get;init;}public string TipoDestino {get;init;}="Inventario";public Guid? CentroDestinoId {get;init;}public Guid? LlantaDesplazadaId {get;init;}public Guid? PosicionDestinoDesplazadaId {get;init;}public string? DestinoDesplazada {get;init;}public string Motivo {get;init;}=string.Empty;public string? Observaciones {get;init;}public decimal? KilometrajeVehiculo {get;init;}public Guid? ActividadProgramadaId {get;init;}
 }
 public sealed record ResolverSolicitudDto(bool Aprobar,string? Motivo);
+public sealed record MovimientoRotacionDto(Guid LlantaId,Guid PosicionOrigenId,Guid PosicionDestinoId);
 public sealed class EjecutarMovimientoDto
 {
     [Required] public Guid LlantaId { get; init; }
@@ -60,6 +62,8 @@ public sealed class DesmontarLlantaDto { [Required] public Guid PosicionId { get
 
 public interface IOperacionService
 {
+    Task ValidarRotacionAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> filas,AlcanceCentros alcance,CancellationToken ct);
+    Task EjecutarRotacionAsync(IReadOnlyList<SistemaLlantas.Domain.Entities.SolicitudOperacion> filas,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<MovimientoDto> GirarEnRinAsync(GiroRinDto dto,string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<IReadOnlyList<ActividadDto>> MisActividadesAsync(string usuario,AlcanceCentros alcance,CancellationToken ct);
     Task<ActividadDto> IniciarActividadAsync(Guid id,string usuario,AlcanceCentros alcance,CancellationToken ct);

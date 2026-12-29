@@ -38,17 +38,18 @@ describe('Movements refresh',()=>{
   expect(page.axles()[0].positions[0].state).toBe('empty');
  });
  it('updates both positions after a rotation',async()=>{
-  page.type='Rotación';page.detail.set(vehicle(['t1','t2']));page.destinationPositionId='p1';page.displacedDestination='Inventario';
+  page.type='Rotación';page.detail.set(vehicle(['t1','t2']));page.setRotation('p0','p1');page.setRotation('p1','p0');
   await execute(['t2','t1']);expect(page.positions().map(p=>p.llantaId)).toEqual(['t2','t1']);
  });
- it('recalculates the occupant whenever the plain destination selection changes',()=>{
-  page.type='Rotación';page.destinationPositionId='p0';expect(page.destinationOccupant()).toBeNull();
-  page.destinationPositionId='p1';expect(page.destinationOccupant()?.llantaId).toBe('t2');
+ it('does not swap on its own: every displaced tire needs its own destination',()=>{
+  page.type='Rotación';page.detail.set(vehicle(['t1','t2']));page.setRotation('p0','p1');
+  expect(page.rotationError()).toContain('indica a dónde va');
+  page.setRotation('p1','p0');expect(page.rotationError()).toBe('');expect(page.rotationMoves().length).toBe(2);
  });
  it('clears selections and form after success',async()=>{
-  page.destinationPositionId='p1';page.displacedDestination='Inventario';page.destinationCenterId='c2';
+  page.destinationCenterId='c2';
   await execute(['t1','t2']);expect(page.selectedPosition()).toBeNull();
-  for(const value of [page.tireId,page.destinationPositionId,page.destinationCenterId,page.displacedDestination,page.reason,page.notes])expect(value).toBe('');
+  for(const value of [page.tireId,page.destinationCenterId,page.reason,page.notes])expect(value).toBe('');
  });
  for(const failed of ['solicitudes','llantas-disponibles'] as const){
   it('preserves success and updates independent resources when '+failed+' fails',async()=>{

@@ -25,8 +25,8 @@ export class DispositionApi{
  deleteSupport(id:string){return this.http.delete(this.base+'/soportes/'+id)}
  file(id:string,technical=false){return this.http.get(technical?'/api/servicios-llanta/evidencias/'+id+'/descargar':this.base+'/soportes/'+id+'/archivo',{responseType:'blob'})}
  evidence(id:string,file:File){const b=new FormData();b.append('archivo',file);return this.http.post('/api/servicios-llanta/'+id+'/evidencias',b)}
- evaluate(id:string,reutilizable:boolean,observaciones:string){return this.http.post('/api/servicios-llanta/'+id+'/evaluar-disposicion',{reutilizable,observaciones})}
- approve(id:string){return this.http.post('/api/servicios-llanta/'+id+'/aprobar',{})}
+ evaluate(id:string,reutilizable:boolean,observaciones:string,motivo:string|null=null){return this.http.post('/api/servicios-llanta/'+id+'/evaluar-disposicion',{reutilizable,observaciones,motivo})}
+ approve(id:string,motivo:string|null=null){return this.http.post('/api/servicios-llanta/'+id+'/aprobar-disposicion',{motivo})}
  reject(id:string,motivo:string){return this.http.post('/api/servicios-llanta/'+id+'/rechazar',{motivo})}
  novelty(id:string,observacion:string,ordenId:string|null){return this.http.post(this.base+'/lotes/'+id+'/novedades',{observacion,ordenId})}
  resolve(id:string,observacion:string){return this.http.post(this.base+'/novedades/'+id+'/resolver',{observacion})}

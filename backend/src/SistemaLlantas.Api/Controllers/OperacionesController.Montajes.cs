@@ -32,7 +32,7 @@ public sealed partial class OperacionesController
  }
  private async Task ResolverGrupo(SolicitudOperacion item,ResolverSolicitudDto dto,AlcanceCentros a,CancellationToken ct)
  {
-  await Task.CompletedTask;
+  if(TiposActividad.EsRotacion(item.Tipo)){await ResolverRotacion(item,dto,a,ct);return;}
   throw new ValidacionException("Revisa cada posición con su versión; aprobar un trabajo ya no ejecuta movimientos.");
  }
 

@@ -42,12 +42,13 @@ public sealed class DisposicionFlujoSqlTests
             var filtered=await queryService.OrdenesAsync(new(Buscar:"SER-001",CentroIds:[origin.Id],Estados:["PENDIENTE_EVALUACION_TECNICA"],OrdenarPor:"llanta"),new(false,[origin.Id]),default);Assert.Single(filtered.Items);
             var facet=await queryService.FiltrosAsync("llanta",tires[0].Codigo,1,new(),new(false,[origin.Id]),default);Assert.Single(facet.Items);
             Assert.Empty((await queryService.OrdenesAsync(new(),new(false,[r1.Id]),default)).Items);
+            async Task Foto(Guid orden){db.EvidenciasFlujo.Add(new(){OrdenServicioLlantaId=orden,NombreArchivo="calor.jpg",MimeType="image/jpeg",Ubicacion="calor.jpg",Hash="qa"});await db.SaveChangesAsync();}
             foreach(var tire in tires)
             {
-                if(batch.Items.Any(i=>i.LlantaId==tire.Id)){var existingId=batch.Items.Single(i=>i.LlantaId==tire.Id).OrdenId;ids.Add(existingId);await controller.EvaluarDisposicion(existingId,new(false,"Concepto no reutilizable"),default);continue;}
+                if(batch.Items.Any(i=>i.LlantaId==tire.Id)){var existingId=batch.Items.Single(i=>i.LlantaId==tire.Id).OrdenId;ids.Add(existingId);await Foto(existingId);await controller.EvaluarDisposicion(existingId,new(false,"Concepto no reutilizable"),default);continue;}
                 var created=await controller.Crear(new("DisposicionFinal",tire.Id,null,null,"Evaluación de prueba",null),default);
                 var order=Assert.IsType<ServiciosLlantaController.OrdenDto>(Assert.IsType<CreatedResult>(created.Result).Value);ids.Add(order.Id);
-                await controller.EvaluarDisposicion(order.Id,new(false,"Concepto no reutilizable"),default);
+                await Foto(order.Id);await controller.EvaluarDisposicion(order.Id,new(false,"Concepto no reutilizable"),default);
             }
             await Assert.ThrowsAsync<ValidacionException>(async()=>await controller.Crear(new("DisposicionFinal",tires[17].Id,null,null,"No inspección",null,"INSPECCION"),default));
             User("aprobador",origin.Id);foreach(var id in ids)await controller.Aprobar(id,default);

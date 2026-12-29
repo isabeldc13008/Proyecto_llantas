@@ -15,7 +15,9 @@ export class DispositionLotEditor implements OnInit{
  form={destination:'',provider:'',date:localDate(),carrier:'',plate:'',remission:'',notes:''};
  groups=computed(()=>{const groups=new Map<string,{name:string;rows:Order[]}>();for(const o of this.page()?.items??[]){if(!groups.has(o.centroOrigen.id))groups.set(o.centroOrigen.id,{name:o.centroOrigen.nombre,rows:[]});groups.get(o.centroOrigen.id)!.rows.push(o)}return [...groups.values()]});
  selectedGroups=computed(()=>{const m=new Map<string,{name:string;count:number}>();for(const o of this.selected()){if(!m.has(o.centroOrigen.id))m.set(o.centroOrigen.id,{name:o.centroOrigen.nombre,count:0});m.get(o.centroOrigen.id)!.count++}return [...m.values()]});actas=computed(()=>actaCount(this.selected()));
- async ngOnInit(){try{const[c,p]=await Promise.all([firstValueFrom(this.catalogs.all('centros',true)),firstValueFrom(this.api.providers())]);this.centers.set(c);this.providers.set(p.filter(x=>!x.tipo||x.tipo==='DisposicionFinal'));if(this.center)await this.load()}catch(e){this.error.set(failure(e))}}
+ async ngOnInit(){try{const[c,p]=await Promise.all([firstValueFrom(this.catalogs.all('centros',true)),firstValueFrom(this.api.providers())]);this.centers.set(c);this.providers.set(p.filter(x=>!x.tipo||x.tipo==='DisposicionFinal'));if(this.center)await this.load();await this.preselect()}catch(e){this.error.set(failure(e))}}
+ // Quien llega desde una llanta no tiene que volver a marcarla.
+ private async preselect(){const id=this.route.snapshot.queryParamMap.get('ordenId');if(!id)return;const d=await firstValueFrom(this.api.detail(id));if(d.accionesPermitidas.includes(this.dispatch?'DESPACHAR':'ENVIAR'))this.toggle(d.orden,true)}
  r1s(){return this.centers().filter(c=>c.relevancia==='R1')}
  centerName(){return this.centers().find(c=>c.id===this.center)?.nombre??''}
  isOriginR1(){return this.centers().some(c=>c.id===this.center&&c.relevancia==='R1')}

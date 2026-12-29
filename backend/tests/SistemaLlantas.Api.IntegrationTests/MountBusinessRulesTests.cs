@@ -109,6 +109,23 @@ public sealed partial class MountAuthorizationInspectionTests
         Assert.Equal(200,(await db.AsignacionesLlantaPosicion.SingleAsync(x=>x.LlantaId==t.Id&&!x.EsActiva)).KilometrajeRecorrido);
     }
 
+    [Fact]
+    public async Task RotacionEncadenada_ExigeDestinoParaCadaDesplazadaYMueveTodasAlAprobar()
+    {
+        _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t1,v,p1)=await Setup(db);var(t2,_,_)=await Setup(db);var(t3,_,_)=await Setup(db);
+        var p2=new PosicionVehiculo{EjeVehiculoId=p1.EjeVehiculoId,Codigo="P2",Lado="Derecha",Orden=2};var p3=new PosicionVehiculo{EjeVehiculoId=p1.EjeVehiculoId,Codigo="P3",Lado="Derecha",Orden=3};db.PosicionesVehiculo.AddRange(p2,p3);await db.SaveChangesAsync();
+        var service=sp.GetRequiredService<IOperacionService>();await Mount(service,t1,p1);await Mount(service,t2,p2);await Mount(service,t3,p3);
+        CrearSolicitudOperacionDto Rotar(params MovimientoRotacionDto[] m)=>new(){Tipo="Rotación",Rotaciones=m,Motivo="Rotar en cadena",KilometrajeVehiculo=1200};
+        await Assert.ThrowsAsync<ConflictoException>(()=>Operations(sp,db,v.CentroId).Solicitar(Rotar(new(t1.Id,p1.Id,p2.Id),new(t2.Id,p2.Id,p3.Id)),Ct));
+        db.ChangeTracker.Clear();
+        var request=Created(await Operations(sp,db,v.CentroId).Solicitar(Rotar(new(t1.Id,p1.Id,p2.Id),new(t2.Id,p2.Id,p3.Id),new(t3.Id,p3.Id,p1.Id)),Ct));
+        await Operations(sp,db,v.CentroId,"qa-admin").Resolver(request.Id,new(true,null),Ct);db.ChangeTracker.Clear();
+        async Task<Guid?> En(Guid id)=>(await db.PosicionesVehiculo.SingleAsync(x=>x.Id==id)).LlantaActualId;
+        Assert.Equal(t3.Id,await En(p1.Id));Assert.Equal(t1.Id,await En(p2.Id));Assert.Equal(t2.Id,await En(p3.Id));
+        Assert.Equal(3,await db.AsignacionesLlantaPosicion.CountAsync(x=>x.EsActiva&&(x.PosicionVehiculoId==p1.Id||x.PosicionVehiculoId==p2.Id||x.PosicionVehiculoId==p3.Id)));
+        Assert.All(await db.SolicitudesOperacion.Where(s=>s.LlantaId==t1.Id||s.LlantaId==t2.Id||s.LlantaId==t3.Id).ToListAsync(),s=>Assert.Equal(EstadoSolicitudOperacion.EJECUTADO,s.Estado));
+    }
+
     [Theory][InlineData(false)][InlineData(true)]
     public async Task Traslado_DesmontaRecibeORollback(bool fail)
     {

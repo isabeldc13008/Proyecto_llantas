@@ -32,3 +32,8 @@ public sealed record ItemPropuestaDisposicion(Guid OrdenId,Guid LlantaId);
 public sealed record CrearPropuestasDisposicion(IReadOnlyList<ItemPropuestaDisposicion> Items,string Motivo,string? Observacion,string Origen="PROPUESTA",Guid? PosicionOrigenId=null,Guid? ProveedorId=null);
 
 
+
+public static class MotivosDisposicion
+{
+    public static readonly string[] Todos=["Desgaste normal","Desgaste irregular","Daño por objeto externo","Daño mecánico","Daño por sobrecarga","Daño por inflado incorrecto","Accidente / volcamiento","Fin de vida útil (reencauches agotados)"];
+}

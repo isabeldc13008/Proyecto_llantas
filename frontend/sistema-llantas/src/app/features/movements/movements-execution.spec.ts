@@ -350,7 +350,7 @@ describe('Montajes: ejecución y envío', () => {
     expect(page.type).toBe('Rotación');
     expect(page.mileageReady()).toBeTrue();
     page.selectPositionId('p1');
-    page.destinationPositionId = 'p2';
+    page.setRotation('p1', 'p2');
     page.reason = 'Rotar';
     expect(page.canSubmitOperation()).toBeTrue();
     spyOn(page, 'refresh').and.resolveTo();
@@ -378,7 +378,7 @@ describe('Montajes: ejecución y envío', () => {
     page.type = 'Rotación';
     page.acceptDetail(vehicle);
     page.selectPositionId('p1');
-    page.destinationPositionId = 'p2';
+    page.setRotation('p1', 'p2');
     page.reason = 'Rotar';
     spyOn(page, 'refresh').and.resolveTo();
     const pending = page.submit();

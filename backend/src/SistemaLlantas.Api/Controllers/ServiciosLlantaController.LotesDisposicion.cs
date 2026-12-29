@@ -34,7 +34,7 @@ public sealed partial class ServiciosLlantaController
    var existing=await db.LotesDisposicionFinal.Include(l=>l.Ordenes).SingleOrDefaultAsync(l=>l.IdempotencyKey==dto.IdempotencyKey,ct);
    if(existing is not null)
    {
-    if(!existing.Activo||existing.CentroOrigenId!=dto.CentroOrigenId||existing.CentroDestinoId!=dto.CentroDestinoId||existing.FechaSalida!=dto.FechaSalida||existing.Placa!=dto.Placa||existing.Remision!=dto.Remision||existing.Transportador!=dto.Transportador||existing.Observaciones!=dto.Observaciones||!existing.Ordenes.Select(o=>o.Id).ToHashSet().SetEquals(dto.OrdenIds))throw new ConflictoException("La clave de operación ya corresponde a otro envío.");
+    if(!existing.Activo||existing.CentroOrigenId!=dto.CentroOrigenId||existing.CentroDestinoId!=dto.CentroDestinoId||existing.FechaSalida!=dto.FechaSalida||existing.Placa!=dto.Placa||(!string.IsNullOrWhiteSpace(dto.Remision)&&existing.Remision!=dto.Remision)||existing.Transportador!=dto.Transportador||existing.Observaciones!=dto.Observaciones||!existing.Ordenes.Select(o=>o.Id).ToHashSet().SetEquals(dto.OrdenIds))throw new ConflictoException("La clave de operación ya corresponde a otro envío.");
     await tx.CommitAsync(ct);return existing.Id;
    }
    var destino=await db.Centros.SingleOrDefaultAsync(c=>c.Id==dto.CentroDestinoId&&c.Activo,ct)??throw new ValidacionException("El centro destino no existe o está inactivo.");
@@ -56,7 +56,7 @@ public sealed partial class ServiciosLlantaController
    }
    var prefix=$"DSP-{DateTimeOffset.UtcNow.Year}-";var last=await db.LotesDisposicionFinal.Where(l=>l.Codigo.StartsWith(prefix)).OrderByDescending(l=>l.Codigo.Length).ThenByDescending(l=>l.Codigo).Select(l=>l.Codigo).FirstOrDefaultAsync(ct);
    var sequence=last is null?1:int.Parse(last[prefix.Length..])+1;
-   var lot=new LoteDisposicionFinal{Codigo=$"{prefix}{sequence:0000}",CentroOrigenId=dto.CentroOrigenId,CentroDestinoId=destino.Id,RelevanciaDestino=destino.Relevancia,FechaSalida=dto.FechaSalida,Placa=dto.Placa,Remision=dto.Remision,Transportador=dto.Transportador,Observaciones=dto.Observaciones,IdempotencyKey=dto.IdempotencyKey,UsuarioCreacion=User.Username()};db.LotesDisposicionFinal.Add(lot);
+   var lot=new LoteDisposicionFinal{Codigo=$"{prefix}{sequence:0000}",CentroOrigenId=dto.CentroOrigenId,CentroDestinoId=destino.Id,RelevanciaDestino=destino.Relevancia,FechaSalida=dto.FechaSalida,Placa=dto.Placa,Remision=string.IsNullOrWhiteSpace(dto.Remision)?$"REM-{prefix}{sequence:0000}":dto.Remision,Transportador=dto.Transportador,Observaciones=dto.Observaciones,IdempotencyKey=dto.IdempotencyKey,UsuarioCreacion=User.Username()};db.LotesDisposicionFinal.Add(lot);
    var traslado=new AlcanceCentros(false,new[]{dto.CentroOrigenId,dto.CentroDestinoId});
    foreach(var o in orders)
    {
