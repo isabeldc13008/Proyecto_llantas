@@ -284,7 +284,7 @@ describe('Montajes: ejecución y envío', () => {
       marcaReferencia: 'Marca · Ref',
       dimension: '295',
     };
-    expect(page.incomingTire(row)).toBe('N1 · S9 · Marca · Ref · 295');
+    expect(page.incomingTire(row)).toBe('S9 · Marca · Ref · 295');
     expect(page.outgoingTire(row)).toBe('LL1');
     expect(page.outgoingTire({ ...row, llantaActualId: 'otra' })).toBe('');
     expect(page.outgoingTire({ ...row, posicionId: 'p2', llantaActualId: null })).toBe('');

@@ -23,6 +23,6 @@ export class DispositionLotDetail implements OnInit{
  async confirm(){if(this.busy()||!this.selected().length)return;this.busy.set(true);this.error.set('');try{await firstValueFrom(this.api.receive(this.id,this.selected()));this.selected.set([]);this.success.set('Recepción registrada. Las llantas no seleccionadas siguen pendientes.');await this.load()}catch(e){this.error.set(failure(e)+' Revisa la información actualizada y vuelve a seleccionar.');this.selected.set([]);await this.load()}finally{this.busy.set(false)}}
  async novelty(){if(!this.notes.trim()||this.busy())return;this.busy.set(true);try{await firstValueFrom(this.api.novelty(this.id,this.notes,this.order||null));this.notes='';this.noveltyOpen=false;await this.load()}catch(e){this.error.set(failure(e))}finally{this.busy.set(false)}}
  async resolve(){if(!this.resolution.trim()||this.busy())return;this.busy.set(true);try{await firstValueFrom(this.api.resolve(this.resolutionId,this.resolution));this.resolutionId='';this.resolution='';await this.load()}catch(e){this.error.set(failure(e))}finally{this.busy.set(false)}}
- orderOptions(){return (this.data()?.items??[]).map(o=>({value:o.ordenId,label:o.codigo+' · '+o.serial}))}
+ orderOptions(){return (this.data()?.items??[]).map(o=>({value:o.ordenId,label:o.serial||o.codigo}))}
 }
 

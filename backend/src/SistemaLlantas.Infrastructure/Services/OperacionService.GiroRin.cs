@@ -46,7 +46,7 @@ public sealed partial class OperacionService
             throw new ConflictoException("La llanta o el vehículo está inactivo.");
         if (assignment.FechaInicio.HasValue && dto.Fecha < assignment.FechaInicio.Value)
             throw new ValidacionException("La fecha no puede ser anterior al montaje vigente.");
-        KilometrajeOperacion.Validar(dto.Kilometraje, vehicle.Kilometraje, [new(assignment.Llanta.Codigo, position.Codigo, assignment.KilometrajeMontaje)]);
+        KilometrajeOperacion.Validar(dto.Kilometraje, vehicle.Kilometraje, [new((string.IsNullOrEmpty(assignment.Llanta.Serial)?assignment.Llanta.Codigo:assignment.Llanta.Serial), position.Codigo, assignment.KilometrajeMontaje)]);
         var movement = new Movimiento
         {
             Numero = $"GIR-{Guid.NewGuid():N}"[..28], Tipo = "Giro en el mismo rin", Motivo = dto.Motivo.Trim(),

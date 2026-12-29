@@ -40,7 +40,7 @@ public sealed class DisposicionFlujoSqlTests
             Assert.Equal(16,await ElegibilidadDisposicion.Consulta(db).CountAsync());
             await Assert.ThrowsAsync<ValidacionException>(()=>proposalController.Propuestas(batch with{Origen="INSPECCION"},default));
             var filtered=await queryService.OrdenesAsync(new(Buscar:"SER-001",CentroIds:[origin.Id],Estados:["PENDIENTE_EVALUACION_TECNICA"],OrdenarPor:"llanta"),new(false,[origin.Id]),default);Assert.Single(filtered.Items);
-            var facet=await queryService.FiltrosAsync("llanta",tires[0].Codigo,1,new(),new(false,[origin.Id]),default);Assert.Single(facet.Items);
+            var facet=await queryService.FiltrosAsync("llanta",tires[0].Serial!,1,new(),new(false,[origin.Id]),default);Assert.Single(facet.Items);
             Assert.Empty((await queryService.OrdenesAsync(new(),new(false,[r1.Id]),default)).Items);
             async Task Foto(Guid orden){db.EvidenciasFlujo.Add(new(){OrdenServicioLlantaId=orden,NombreArchivo="calor.jpg",MimeType="image/jpeg",Ubicacion="calor.jpg",Hash="qa"});await db.SaveChangesAsync();}
             foreach(var tire in tires)

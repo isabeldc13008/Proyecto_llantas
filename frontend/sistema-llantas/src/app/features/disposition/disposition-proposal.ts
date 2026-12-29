@@ -90,7 +90,7 @@ export class DispositionProposal implements AfterViewInit, OnDestroy {
     return this.rows().map((t) => ({
       value: t.id,
       label:
-        `${t.codigo} · ${t.serial} · ${t.centro}` +
+        `${t.serial || t.codigo} · ${t.centro}` +
         (t.vehiculo ? ` · ${t.vehiculo} / ${t.posicion}` : ''),
     }));
   }

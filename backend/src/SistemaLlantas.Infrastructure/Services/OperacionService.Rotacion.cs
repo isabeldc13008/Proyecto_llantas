@@ -37,7 +37,7 @@ public sealed partial class OperacionService
         var vehiculo=posiciones[ids[0]].EjeVehiculo.Vehiculo;
         var origenes=filas.Select(f=>f.PosicionOrigenId!.Value).ToArray();
         var activas=await db.AsignacionesLlantaPosicion.Include(a=>a.Llanta).Include(a=>a.PosicionVehiculo).ThenInclude(p=>p.EjeVehiculo).ThenInclude(e=>e.Vehiculo).Where(a=>a.EsActiva&&origenes.Contains(a.PosicionVehiculoId)).ToListAsync(ct);
-        KilometrajeOperacion.Validar(kilometraje,vehiculo.Kilometraje,activas.Select(a=>new SalidaKilometraje(a.Llanta.Codigo,a.PosicionVehiculo.Codigo,a.KilometrajeMontaje)));
+        KilometrajeOperacion.Validar(kilometraje,vehiculo.Kilometraje,activas.Select(a=>new SalidaKilometraje((string.IsNullOrEmpty(a.Llanta.Serial)?a.Llanta.Codigo:a.Llanta.Serial),a.PosicionVehiculo.Codigo,a.KilometrajeMontaje)));
         var montada=await ObtenerEstadoAsync("MONTADA",ct);
         var movimiento=new Movimiento{Numero=$"MOV-{Guid.NewGuid():N}"[..28],Tipo="ROTACION",Motivo=filas[0].Motivo,Observaciones=filas[0].Observaciones,CentroId=activas[0].Llanta.CentroId,Usuario=usuario,UsuarioCreacion=usuario};
         var llantas=new Dictionary<Guid,Llanta>();

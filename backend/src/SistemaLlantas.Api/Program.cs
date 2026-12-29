@@ -81,13 +81,21 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "SistemaLlantas API v1"));
 }
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// index.html apunta a los archivos de cada versión: el navegador debe revalidarlo para ver el despliegue nuevo.
+var archivos = new StaticFileOptions
+{
+    OnPrepareResponse = contexto =>
+    {
+        if (contexto.File.Name == "index.html") contexto.Context.Response.Headers.CacheControl = "no-cache";
+    }
+};
+app.UseStaticFiles(archivos);
 app.UseCors("Angular"); app.UseAuthentication(); app.UseMiddleware<LocalPasswordChangeMiddleware>(); app.UseAuthorization(); app.MapControllers();
 // Unknown API paths must remain 404 instead of returning the Angular page.
 app.MapFallback("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
 // The SPA shell and its client-side routes must load before either login.
 // APIs remain protected by the fallback authorization policy above.
-app.MapFallbackToFile("index.html").AllowAnonymous();
+app.MapFallbackToFile("index.html", archivos).AllowAnonymous();
 app.Run();
 
 public partial class Program { }

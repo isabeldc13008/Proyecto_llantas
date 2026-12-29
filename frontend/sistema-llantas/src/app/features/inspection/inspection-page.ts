@@ -929,7 +929,7 @@ interface FoundTire extends RetreadInfo {
                         [checked]="assignmentTireId === t.id"
                         (change)="selectPhysicalTire(t)"
                       /><span
-                        ><b>{{ t.codigo }} · {{ t.serial }}</b
+                        ><b>{{ t.serial || t.codigo }}</b
                         ><small>{{ t.centro }} · {{ t.dimension }} · {{ t.estado }}</small
                         ><small>{{ retreadDescription(t) }}</small>
                         @if (t.disponible === false) {
@@ -1116,7 +1116,7 @@ interface FoundTire extends RetreadInfo {
                       [checked]="foundTireId() === item.id"
                       (change)="foundTireId.set(item.id)"
                     /><span
-                      ><b>{{ item.codigo }} · {{ item.serial }}</b
+                      ><b>{{ item.serial || item.codigo }}</b
                       ><small
                         >{{ item.marca }} · {{ item.referencia }} · {{ item.dimension }} ·
                         {{ item.estado }}</small
@@ -2205,7 +2205,7 @@ export class InspectionPage implements OnInit, OnDestroy {
       tire.identification = this.mismatchMode() === 'existing' ? 'existing' : 'unknown';
       tire.foundTire = found;
       tire.foundLabel = found
-        ? `Reportada físicamente: ${found.codigo} · ${found.serial}`
+        ? `Reportada físicamente: ${found.serial || found.codigo}`
         : `Llanta no encontrada: ${this.foundTire}`;
       tire.inconsistencyId = result.id;
       this.persistedStates.update((states) => ({

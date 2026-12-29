@@ -45,7 +45,7 @@ public sealed partial class AnaliticaService
                join location in unique on c.Id equals location.LlantaId into locations
                from s in locations.DefaultIfEmpty()
                select new HechoDesgaste {
-                   Id = t.Id, Codigo = t.Codigo,
+                   Id = t.Id, Codigo = t.Serial == null || t.Serial == "" ? t.Codigo : t.Serial,
                    GrupoId = agrupar == "marca" ? t.MarcaId.ToString() : agrupar == "referencia" ? t.ReferenciaId.ToString()
                        : agrupar == "dimension" ? t.DimensionId.ToString() : agrupar == "centro" ? t.CentroId.ToString()
                        : s == null ? "sin-asignacion-unica" : agrupar == "vehiculo" ? s.PosicionVehiculo.EjeVehiculo.VehiculoId.ToString() : s.PosicionVehiculoId.ToString(),

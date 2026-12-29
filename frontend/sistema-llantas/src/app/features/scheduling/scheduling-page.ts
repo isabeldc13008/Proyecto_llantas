@@ -431,7 +431,7 @@ export class SchedulingPage implements OnInit {
       this.form.origenEntidadId = alertId ?? '';
       this.form.observaciones =
         'Llanta ' +
-        row.codigo +
+        (row.serial || row.codigo) +
         ' · Posición ' +
         row.ubicacion.posicion!.nombre +
         '. ' +

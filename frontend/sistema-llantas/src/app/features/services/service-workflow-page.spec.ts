@@ -31,7 +31,7 @@ describe('Reencauche: nueva orden',()=>{
   page.tires.set([{id:'t1',codigo:'LL-1',serial:'MARCA-111'},{id:'t2',codigo:'LL-2',serial:'MARCA-222'}]);
  });
  afterEach(()=>http.verify());
- it('ofrece la marcación en el texto que se busca',()=>{expect(page.tireOptions().map(o=>o.label)).toEqual(['MARCA-111 · LL-1','MARCA-222 · LL-2']);});
+ it('ofrece la marcación en el texto que se busca',()=>{expect(page.tireOptions().map(o=>o.label)).toEqual(['MARCA-111','MARCA-222']);});
  it('muestra el error dentro del recuadro y lo deja abierto',async()=>{
   page.openModal();page.form.llantaId='t1';const pending=page.create();
   http.expectOne('/api/servicios-llanta').flush({},{status:409,statusText:'Conflict'});await pending;
@@ -72,7 +72,7 @@ describe('Reencauche: nueva orden',()=>{
   const e:any={id:'e1',codigo:'REE-1',estado:'RECEPCION_PARCIAL',centro:'C',proveedor:'P',fechaSalida:'2026-12-20T12:00:00Z',remision:'R',transportador:null,total:2,
    items:[{ordenId:'1',llanta:'LL-1',serial:'S1',estado:'CERRADA',fechaRecepcion:'2026-12-22T12:00:00Z'},{ordenId:'2',llanta:'LL-2',serial:null,estado:'ENVIADA'}]};
   const rows=page.shipmentRows(e);
-  expect(rows[0].slice(1,4)).toEqual(['LL-1','S1','Reencauchada']);expect(rows[1].slice(2)).toEqual(['—','En reencauchadora','—']);
+  expect(rows[0].slice(1,3)).toEqual(['S1','Reencauchada']);expect(rows[1].slice(1)).toEqual(['LL-2','En reencauchadora','—']);
   expect(()=>page.shipmentPdf(e)).not.toThrow();
  });
 });

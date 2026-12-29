@@ -9,7 +9,7 @@ describe('Asignación de montaje',()=>{
  const p=(id:string)=>({id,codigo:id,llantaId:'old-'+id,llantaCodigo:'LL-001',llantaSerial:'OLD',marcaReferencia:'Marca Ref',estadoLlanta:'Montada',kilometrajeLlanta:100,lado:'Izquierda',ubicacion:'Externa'} as VehiclePosition);
  beforeEach(()=>{TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting()]});c=TestBed.createComponent(MountAssignmentEditor).componentInstance;http=TestBed.inject(HttpTestingController);});
  afterEach(()=>http.verify());
- it('muestra posiciones reales y sus llantas',()=>{c.vehicle={id:'v',tipo:'Camión',ejes:[{id:'e',nombre:'Eje',tipoEje:'D',posiciones:[p('P1'),p('P2')]}]} as VehicleDetail;expect(c.axles()[0].positions[0].tire).toBe('LL-001');expect(c.positions().length).toBe(2);});
+ it('muestra posiciones reales y sus llantas',()=>{c.vehicle={id:'v',tipo:'Camión',ejes:[{id:'e',nombre:'Eje',tipoEje:'D',posiciones:[p('P1'),p('P2')]}]} as VehicleDetail;expect(c.axles()[0].positions[0].tire).toBe('OLD');expect(c.positions().length).toBe(2);});
  it('asigna varias y permite mantener una posición',()=>{c.choose(p('P1'),tire);c.choose(p('P2'),{...tire,id:'t2'});expect(c.removed()).toBe(2);c.keep('P1');expect(c.value.length).toBe(1);expect(c.value[0].llantaActualId).toBe('old-P2');});
  it('no duplica llantas y las oculta en otras posiciones',()=>{c.available.set([tire]);c.choose(p('P1'),tire);c.choose(p('P2'),tire);expect(c.value.length).toBe(1);expect(c.options()).toEqual([]);});
  it('individual mantiene solamente una asignación',()=>{c.individual=true;c.choose(p('P1'),tire);c.choose(p('P2'),{...tire,id:'t2'});expect(c.value.length).toBe(1);expect(c.value[0].posicionId).toBe('P2');});

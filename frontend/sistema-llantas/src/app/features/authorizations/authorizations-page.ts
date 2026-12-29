@@ -100,7 +100,7 @@ interface Request {
             <th>Operación</th>
             <th>Solicitante / centro</th>
             <th>Vehículo</th>
-            <th>Llanta / serial</th>
+            <th>Serial</th>
             <th>Destino</th>
             <th>Estado</th>
             <th></th>
@@ -121,8 +121,8 @@ interface Request {
                 {{ r.solicitante }}<small>{{ r.centro }}</small>
               </td>
               <td data-label="Vehículo">{{ r.vehiculo || '—' }}</td>
-              <td data-label="Llanta / serial">
-                {{ r.llanta }}<small>{{ r.serial }}</small>
+              <td data-label="Serial">
+                {{ r.serial || r.llanta }}
               </td>
               <td data-label="Destino">{{ r.posicionDestino || '—' }}</td>
               <td data-label="Estado">
@@ -163,7 +163,7 @@ interface Request {
               <h3>Movimientos de la rotación</h3>
               <p>Se aprueban o rechazan todos juntos.</p>
               @for (row of groupRows(); track row.id) {
-                <p>{{ row.llanta }}: {{ row.posicionOrigen }} → {{ row.posicionDestino }}</p>
+                <p>{{ row.serial || row.llanta }}: {{ row.posicionOrigen }} → {{ row.posicionDestino }}</p>
               }
             </section>
           }
@@ -177,7 +177,7 @@ interface Request {
               @for (row of groupRows(); track row.id) {
                 <details class="position-change">
                   <summary>{{ row.posicionDestino }} · {{ row.estado }}</summary>
-                  <p>Actual: {{ row.llantaActual ?? 'Libre' }} → Entrante: {{ row.llanta }}</p>
+                  <p>Actual: {{ row.llantaActual ?? 'Libre' }} → Entrante: {{ row.serial || row.llanta }}</p>
                   <p>
                     Destino solicitado: {{ requestedDestination(row) }} ·
                     {{ change(row) ? 'Destino final' : 'Destino aprobado' }}:
@@ -292,8 +292,8 @@ interface Request {
             <dd>{{ r.fecha | date: 'short' }} · {{ r.solicitante }}</dd>
             <dt>Centro / vehículo</dt>
             <dd>{{ r.centro }} · {{ r.vehiculo || '—' }}</dd>
-            <dt>Llanta / serial</dt>
-            <dd>{{ r.llanta }} · {{ r.serial }}</dd>
+            <dt>Serial</dt>
+            <dd>{{ r.serial || r.llanta }}</dd>
             <dt>Posición origen → destino</dt>
             <dd>
               {{ r.posicionOrigen || 'Inventario' }} →
