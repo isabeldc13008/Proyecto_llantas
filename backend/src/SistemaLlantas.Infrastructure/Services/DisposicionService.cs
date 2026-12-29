@@ -39,18 +39,18 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
         &&!db.DespachosDisposicionItems.Any(i=>i.Activo&&i.OrdenId==o.Id)
         &&!db.AsignacionesLlantaPosicion.Any(m=>m.EsActiva&&m.LlantaId==o.LlantaId)&&!db.PosicionesVehiculo.Any(p=>p.LlantaActualId==o.LlantaId));
     private IQueryable<OrdenDisposicionDto> Proyectar(IQueryable<OrdenServicioLlanta> q)=>q.Select(o=>new OrdenDisposicionDto(o.Id,o.LlantaId,o.Llanta.Codigo,o.Llanta.Serial,o.Llanta.Marca.Nombre,o.Llanta.Referencia.Nombre,o.Llanta.Dimension.Nombre,
-        new(o.CentroOrigenId,o.CentroOrigen.Nombre),new(o.Llanta.CentroId,o.Llanta.Centro.Nombre),o.Estado,o.Estado,o.FechaModificacion??o.FechaCreacion,o.EvaluadoPor??o.UsuarioCreacion,o.LoteDisposicionFinalId,
+        new(o.CentroOrigenId,o.CentroOrigen.Nombre),new(o.Llanta.CentroId,o.Llanta.Centro.Nombre),o.Estado,o.Estado=="APROBADA"&&(db.AsignacionesLlantaPosicion.Any(m=>m.EsActiva&&m.LlantaId==o.LlantaId)||db.PosicionesVehiculo.Any(p=>p.LlantaActualId==o.LlantaId))?"APROBADA_MONTADA":o.Estado=="APROBADA"&&o.CentroOrigen.Relevancia=="R1"?"APROBADA_R1":o.Estado,o.FechaModificacion??o.FechaCreacion,o.EvaluadoPor??o.UsuarioCreacion,o.LoteDisposicionFinalId,
         db.DespachosDisposicionItems.Where(i=>i.Activo&&i.OrdenId==o.Id).Select(i=>(Guid?)i.DespachoId).FirstOrDefault(),o.Evidencias.Count(e=>e.Activo)));
     public static string Etiqueta(string state)=>state switch{
-        "PENDIENTE_EVALUACION_TECNICA"=>"Pendiente de evaluación", "PENDIENTE_APROBACION"=>"Pendiente de aprobación", "APROBADA"=>"Lista para enviar a R1",
+        "PENDIENTE_EVALUACION_TECNICA"=>"Pendiente de evaluación", "PENDIENTE_APROBACION"=>"Pendiente de aprobación", "APROBADA"=>"Lista para enviar a R1", "APROBADA_R1"=>"Aprobada; ya está en R1", "APROBADA_MONTADA"=>"Aprobada; pendiente de desmontar",
         "EN_TRANSITO_DISPOSICION"=>"En tránsito a R1", "PENDIENTE_DISPOSICION"=>"Recibida; pendiente de disposición", "DISPOSICION_FINAL"=>"Disposición final cerrada",
         "RECHAZADA"=>"Rechazada", "RETORNADA_INVENTARIO"=>"Retornada a inventario", _=>state};
     private async Task<Pagina<OrdenDisposicionDto>> Paginar(IQueryable<OrdenServicioLlanta> q,ConsultaDisposicion f,CancellationToken ct)
     {
         var total=await q.CountAsync(ct);var rows=await Proyectar(Ordenar(q,f).ThenBy(o=>o.Id).Skip((f.Pagina-1)*f.Tamano).Take(f.Tamano)).ToListAsync(ct);
-        return new(rows.Select(o=>o with{Etiqueta=o.DespachoId.HasValue&&o.Estado!="DISPOSICION_FINAL"?"Enviada a Sistema Verde":Etiqueta(o.Estado)}).ToArray(),f.Pagina,f.Tamano,total);
+        return new(rows.Select(o=>o with{Etiqueta=o.DespachoId.HasValue&&o.Estado!="DISPOSICION_FINAL"?"Enviada a Sistema Verde":Etiqueta(o.Etiqueta)}).ToArray(),f.Pagina,f.Tamano,total);
     }
-    public Task<Pagina<OrdenDisposicionDto>> OrdenesAsync(ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)=>Paginar(Desmontadas(Filtrar(Ordenes(a),f)),f,ct);
+    public Task<Pagina<OrdenDisposicionDto>> OrdenesAsync(ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)=>Paginar(f.Estado is "APROBADA" or "LISTAS_R1"?Desmontadas(Filtrar(Ordenes(a),f)):Filtrar(Ordenes(a),f),f,ct);
     public Task<Pagina<OrdenDisposicionDto>> DisponiblesAsync(ConsultaDisposicion f,Guid centroR1Id,AlcanceCentros a,CancellationToken ct)
         =>Paginar(Disponibles(Filtrar(Ordenes(a),f with{Estado=null})).Where(o=>o.Llanta.CentroId==centroR1Id),f,ct);
     public async Task<ResumenDisposicionDto> ResumenAsync(ConsultaDisposicion f,AlcanceCentros a,CancellationToken ct)
@@ -70,7 +70,7 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
             C("DESPACHO","Pendientes de enviar a Sistema Verde","llantas",available,"/disposicion-final/despachos/nuevo"),
             C("SOPORTE","Pendientes de soporte firmado","actas",supports,"/disposicion-final/despachos")};
         var pending=await Proyectar(q.Where(o=>o.Estado!="RECHAZADA"&&o.Estado!="RETORNADA_INVENTARIO"&&o.Estado!="DISPOSICION_FINAL").OrderBy(o=>o.FechaModificacion??o.FechaCreacion).ThenBy(o=>o.Id).Take(12)).ToListAsync(ct);
-        return new(DateTimeOffset.UtcNow,counters,pending.Select(o=>new AtencionDisposicion(o.Codigo,o.CentroOrigen.Nombre,Etiqueta(o.Estado),o.FechaPendiente,$"/disposicion-final/ordenes/{o.OrdenId}")).ToArray());
+        return new(DateTimeOffset.UtcNow,counters,pending.Select(o=>new AtencionDisposicion(o.Codigo,o.CentroOrigen.Nombre,Etiqueta(o.Etiqueta),o.FechaPendiente,$"/disposicion-final/ordenes/{o.OrdenId}")).ToArray());
     }
     public async Task<DetalleDisposicionDto?> DetalleAsync(Guid id,AlcanceCentros a,CancellationToken ct)
     {
@@ -94,8 +94,8 @@ public sealed partial class DisposicionService(LlantasDbContext db,IOperacionSer
             for(var i=0;i<events.Count;i++)if(!events[i].Fecha.HasValue&&(o.Estado=="DISPOSICION_FINAL"||i<current))events[i]=events[i] with{EstadoVisual="SIN_REGISTRO"};
             if(current>=0)events[current]=events[current] with{EstadoVisual="ACTUAL"};
         }
-        var actions=o.Estado switch{"PENDIENTE_EVALUACION_TECNICA"=>new[]{"EVALUAR"},"PENDIENTE_APROBACION"=>["APROBAR","RECHAZAR"],"APROBADA"=>["ENVIAR"],"EN_TRANSITO_DISPOSICION"=>["RECIBIR"],"PENDIENTE_DISPOSICION"=>row.DespachoId.HasValue?["VER_DESPACHO"]:["DESPACHAR"],_=>Array.Empty<string>()};
-        return new(row with{Etiqueta=row.DespachoId.HasValue&&o.Estado!="DISPOSICION_FINAL"?"Enviada a Sistema Verde":Etiqueta(o.Estado)},o.Motivo,o.Observaciones,o.Resultado,events,o.Evidencias.Where(e=>e.Activo).Select(e=>new EvidenciaDisposicion(e.Id,e.NombreArchivo,e.MimeType,e.TamanoBytes,e.FechaCreacion)).ToArray(),actions);
+        var actions=o.Estado switch{"PENDIENTE_EVALUACION_TECNICA"=>new[]{"EVALUAR"},"PENDIENTE_APROBACION"=>["APROBAR","RECHAZAR"],"APROBADA"=>row.Etiqueta=="APROBADA_MONTADA"?["PROGRAMAR"]:row.Etiqueta=="APROBADA_R1"?["CONFIRMAR_R1"]:["ENVIAR"],"EN_TRANSITO_DISPOSICION"=>["RECIBIR"],"PENDIENTE_DISPOSICION"=>row.DespachoId.HasValue?["VER_DESPACHO"]:["DESPACHAR"],_=>Array.Empty<string>()};
+        return new(row with{Etiqueta=row.DespachoId.HasValue&&o.Estado!="DISPOSICION_FINAL"?"Enviada a Sistema Verde":Etiqueta(row.Etiqueta)},o.Motivo,o.Observaciones,o.Resultado,events,o.Evidencias.Where(e=>e.Activo).Select(e=>new EvidenciaDisposicion(e.Id,e.NombreArchivo,e.MimeType,e.TamanoBytes,e.FechaCreacion)).ToArray(),actions);
     }
     public async Task<LoteDisposicionDetalleDto?> LoteAsync(Guid id,AlcanceCentros a,CancellationToken ct)
     {

@@ -531,7 +531,7 @@ export class SchedulingPage implements OnInit {
     ).slice(0, 500);
     this.mountPositions = [...positions.values()].join(', ');
     this.mountPosition = n.posicionId ?? '';
-    this.mountDestination = n.origen === 'SOLICITUD' ? 'Reencauche' : '';
+    this.mountDestination = n.origen !== 'SOLICITUD' ? '' : n.tipo.includes('reencauche') ? 'Reencauche' : 'Disposicion';
     void this.loadVehicles(n.centroId);
     if (n.vehiculoId) void this.pickMountVehicle(n.vehiculoId);
   }

@@ -77,3 +77,12 @@ button,input,select,textarea{max-width:100%;box-sizing:border-box}img,svg,video,
 body:has(app-movements-page .vehicle-banner){overflow-x:clip}
 @media(max-width:900px){body:has(.shell.menu-open){overflow:hidden}}
 @media(max-width:650px){body:has(app-single-select-filter .open),body:has(.inspection-page .overlay){overflow:hidden}button,input:not([type=checkbox]):not([type=radio]),select{min-height:44px}button{white-space:normal;overflow-wrap:anywhere}input,select,textarea{font-size:16px}fieldset{min-inline-size:0}}
+
+/* Tablas: las columnas no bajan del ancho de una palabra; si no caben, la tabla se desplaza de lado. */
+@media(min-width:651px){
+  table th,table td{overflow-wrap:break-word!important;word-break:normal!important}
+  table button,table a.button{white-space:nowrap!important;overflow-wrap:normal!important}
+  table th,table td{padding-inline:.7rem!important}
+  .table,.table-scroll,.table-wrap,.position-table,.table-shell,.table-card,.records{overflow-x:auto!important}
+  .table-shell table{min-width:960px}
+}

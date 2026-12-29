@@ -12,7 +12,8 @@ public sealed partial class OperacionService
    if(!s.LlantaDesplazadaId.HasValue)continue;
    if(await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==s.LlantaDesplazadaId&&!new[]{"CERRADA","RECHAZADA","RETORNADA_INVENTARIO"}.Contains(o.Estado)
     // Un reencauche aprobado y sin enviar solo espera el desmontaje: la llanta puede salir a Reencauche o a Inventario.
-    &&!((d.Tipo=="Inventario"||d.Tipo=="Reencauche")&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA"),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
+    &&!((d.Tipo=="Inventario"||d.Tipo=="Reencauche")&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA")
+    &&!((d.Tipo=="Inventario"||d.Tipo=="Disposicion")&&o.Tipo==TipoServicioLlanta.DisposicionFinal&&o.Estado=="APROBADA"),ct))throw new ConflictoException("La retirada ya tiene un proceso de servicio activo.");
    if(d.Tipo=="Traslado"&&(!scope.Autoriza(d.CentroId!.Value)||d.CentroId==s.CentroId||!await db.Centros.AnyAsync(c=>c.Id==d.CentroId&&c.Activo,ct)))throw new ValidacionException("Centro destino inactivo, igual al origen o no autorizado.");
    if(d.Tipo=="Posicion"){
     if(targets.Contains(d.PosicionId)||!retirementTargets.Add(d.PosicionId!.Value))throw new ValidacionException("Destino de retirada repetido o reservado para una entrante del mismo trabajo.");
@@ -67,6 +68,9 @@ public sealed partial class OperacionService
    }
    db.OrdenesServicioLlanta.Add(new(){Tipo=d.Tipo=="Reparacion"?TipoServicioLlanta.Reparacion:TipoServicioLlanta.Reencauche,Estado=d.Tipo=="Reparacion"?"OPCIONADA":eligible?"PENDIENTE_APROBACION":"NO_ELEGIBLE",LlantaId=old.Id,CentroOrigenId=s.CentroId,Motivo=s.Motivo,Observaciones=movement.Observaciones,Elegible=eligible,CriterioElegibilidad=criterion,Solicitante=s.Solicitante,UsuarioOpciona=user,OrigenTipo="MONTAJE",OrigenEntidadId=movement.Id,PosicionOrigenId=s.PosicionDestinoId,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user});
    old.UbicacionActual=$"Inventario / pendiente {d.Tipo}";
+  }else if(d.Tipo=="Disposicion"&&await db.OrdenesServicioLlanta.AnyAsync(o=>o.Activo&&o.LlantaId==old.Id&&o.Tipo==TipoServicioLlanta.DisposicionFinal&&o.Estado=="APROBADA",ct)){
+   // Ya se evaluó y aprobó: el desmontaje no crea otra orden.
+   old.UbicacionActual="Inventario / pendiente disposición final";
   }else if(d.Tipo=="Disposicion"){
    // Solo opciona: la disposición sigue exigiendo evaluación técnica y aprobación en su módulo.
    db.OrdenesServicioLlanta.Add(new(){Tipo=TipoServicioLlanta.DisposicionFinal,Estado="PENDIENTE_EVALUACION_TECNICA",LlantaId=old.Id,CentroOrigenId=s.CentroId,Motivo=s.Motivo,Observaciones=movement.Observaciones,Elegible=true,Solicitante=s.Solicitante,UsuarioOpciona=user,OrigenTipo="MONTAJE",OrigenEntidadId=movement.Id,PosicionOrigenId=s.PosicionDestinoId,FechaOpcionada=DateTimeOffset.UtcNow,UsuarioCreacion=user});

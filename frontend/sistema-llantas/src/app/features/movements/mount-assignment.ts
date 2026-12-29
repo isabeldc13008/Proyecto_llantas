@@ -210,7 +210,11 @@ export interface AvailableTire {
                           }}
                         </option>
                         <option value="Disposicion">
-                          Disposición final (opcionar para evaluación)
+                          {{
+                            initialDestination === 'Disposicion' && a.posicionId === initialPosition
+                              ? 'Disposición final (ya aprobada)'
+                              : 'Disposición final (opcionar para evaluación)'
+                          }}
                         </option>
                         <option value="Posicion">Otra posición libre</option>
                         @if (allowTransfer || a.destinoRetirada === 'Traslado') {
