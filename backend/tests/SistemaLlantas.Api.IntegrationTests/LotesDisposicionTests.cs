@@ -14,6 +14,7 @@ public sealed partial class MountAuthorizationInspectionTests
  [Fact]public async Task Disposicion_LoteMultipleParcialIdempotenteConDestinoHistoricoYCierre()
  {
   _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,_)=await Setup(db);var(t2,_,_)=await Setup(db);
+  (await db.Centros.SingleAsync(x=>x.Id==v.CentroId)).Relevancia="R2";await db.SaveChangesAsync();
   var destino=new Centro{Codigo="MED-"+Guid.NewGuid().ToString("N")[..8],Nombre="Destino seleccionado",Relevancia="R1"};db.Centros.Add(destino);var empresa=new ProveedorServicio{Codigo="DSP-"+Guid.NewGuid().ToString("N")[..8],Nombre="Receptora",Tipo="DisposicionFinal"};db.ProveedoresServicio.Add(empresa);await db.SaveChangesAsync();
   var c=Servicios(sp,db,v.CentroId);GlobalDisposicion(c,"tecnico");var ids=new List<Guid>();
   foreach(var tire in new[]{t,t2}){var order=OrdenCreada(await c.Crear(new("DisposicionFinal",tire.Id,null,null,"Evaluar",null),Ct));await Foto(db,order.Id);await c.EvaluarDisposicion(order.Id,new(false,"Concepto técnico"),Ct);ids.Add(order.Id);}

@@ -96,8 +96,10 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         Assert.Contains("R-77", await client.GetStringAsync("/api/servicios-llanta/reencauche/envios"));
     }
 
-    [Fact]
-    public async Task AprobadaSobreLlantaMontadaQuedaPendienteDeDesmontar()
+    [Theory]
+    [InlineData(TipoServicioLlanta.Reencauche, "Reencauche", "Desmontar para reencauche")]
+    [InlineData(TipoServicioLlanta.DisposicionFinal, "Disposicion", "Desmontar para disposici")]
+    public async Task AprobadaSobreLlantaMontadaQuedaPendienteDeDesmontar(TipoServicioLlanta tipo, string destino, string texto)
     {
         var client = factory.CreateClient();
         var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "administrador", password = "admin123" });
@@ -107,18 +109,23 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         var montaje = await db.AsignacionesLlantaPosicion.AsNoTracking().Include(x => x.Llanta)
             .FirstAsync(x => x.Activo && x.EsActiva && !db.OrdenesServicioLlanta.Any(o => o.LlantaId == x.LlantaId));
         Assert.Contains(montaje.LlantaId, await ElegibilidadReencauche.Consulta(db).Select(x => x.Id).ToListAsync());
-        var orden = new OrdenServicioLlanta { Tipo = TipoServicioLlanta.Reencauche, Estado = "PENDIENTE_APROBACION", LlantaId = montaje.LlantaId, CentroOrigenId = montaje.Llanta.CentroId, Motivo = "QA", Solicitante = "qa", UsuarioOpciona = "qa", Elegible = true };
+        var orden = new OrdenServicioLlanta { Tipo = tipo, Resultado = tipo == TipoServicioLlanta.DisposicionFinal ? "DISPOSICION" : null, Estado = "PENDIENTE_APROBACION", LlantaId = montaje.LlantaId, CentroOrigenId = montaje.Llanta.CentroId, Motivo = "QA", Solicitante = "qa", UsuarioOpciona = "qa", Elegible = true };
         db.Add(orden);
         await db.SaveChangesAsync();
         async Task<bool> Pendiente() => (await client.GetStringAsync("/api/programacion/necesidades")).Contains(orden.Id.ToString());
         Assert.False(await Pendiente());
 
+        if (tipo == TipoServicioLlanta.DisposicionFinal)
+        {
+            db.EvidenciasFlujo.Add(new() { OrdenServicioLlantaId = orden.Id, NombreArchivo = "calor.jpg", MimeType = "image/jpeg", Ubicacion = "qa", Hash = "qa" });
+            await db.SaveChangesAsync();
+        }
         var aprobacion = await client.PostAsJsonAsync($"/api/servicios-llanta/{orden.Id}/aprobar", new { });
         Assert.True(aprobacion.IsSuccessStatusCode, await aprobacion.Content.ReadAsStringAsync());
 
         Assert.True(await Pendiente());
         var necesidades = await client.GetStringAsync("/api/programacion/necesidades");
-        Assert.Contains("Desmontar para reencauche", necesidades);
+        Assert.Contains(texto, System.Text.RegularExpressions.Regex.Unescape(necesidades));
 
         // Programar el cambio retirando esa llanta a Reencauche quita el pendiente.
         var posicion = await db.PosicionesVehiculo.AsNoTracking().Include(x => x.EjeVehiculo).ThenInclude(x => x.Vehiculo).SingleAsync(x => x.Id == montaje.PosicionVehiculoId);
@@ -128,8 +135,8 @@ public sealed class ReencaucheDisponiblesTests(TestApplicationFactory factory) :
         var programacion = await client.PostAsJsonAsync("/api/programacion", new
         {
             tipo = "Montaje", fin = DateTimeOffset.UtcNow.AddDays(2), centroId = centro, vehiculoId = posicion.EjeVehiculo.VehiculoId, tecnicoUsuarioId = tecnico.Id,
-            prioridad = "Media", origen = "SOLICITUD", origenEntidadId = orden.Id, motivo = "Desmontar para reencauche", idempotencyKey = Guid.NewGuid().ToString(),
-            asignaciones = new[] { new { posicionId = posicion.Id, llantaId = entrante.Id, llantaActualId = montaje.LlantaId, destinoRetirada = "Reencauche" } }
+            prioridad = "Media", origen = "SOLICITUD", origenEntidadId = orden.Id, motivo = texto, idempotencyKey = Guid.NewGuid().ToString(),
+            asignaciones = new[] { new { posicionId = posicion.Id, llantaId = entrante.Id, llantaActualId = montaje.LlantaId, destinoRetirada = destino } }
         });
         Assert.True(programacion.IsSuccessStatusCode, await programacion.Content.ReadAsStringAsync());
         Assert.False(await Pendiente());

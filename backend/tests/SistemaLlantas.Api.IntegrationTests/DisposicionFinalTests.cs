@@ -25,6 +25,7 @@ public sealed partial class MountAuthorizationInspectionTests
     [Fact]public async Task Disposicion_SinFotoNoSeEvaluaYElAdministradorPuedeCambiarElMotivo()
     {
         _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,_)=await Setup(db);var controller=Servicios(sp,db,v.CentroId);
+        (await db.Centros.SingleAsync(c=>c.Id==v.CentroId)).Relevancia="R2";await db.SaveChangesAsync();
         var orden=OrdenCreada(await controller.Crear(new("DisposicionFinal",t.Id,null,null,"Desgaste normal",null),Ct));
         await Assert.ThrowsAsync<ValidacionException>(()=>controller.EvaluarDisposicion(orden.Id,new(false,"Sin foto","Daño mecánico"),Ct));
         db.ChangeTracker.Clear();await Foto(db,orden.Id);
@@ -33,6 +34,19 @@ public sealed partial class MountAuthorizationInspectionTests
         ((System.Security.Claims.ClaimsIdentity)controller.User.Identity!).AddClaim(new("permiso","servicios_llanta.aprobar_propia"));
         var aprobada=await controller.AprobarDisposicion(orden.Id,new("Daño por sobrecarga"),Ct);
         Assert.Equal("APROBADA",aprobada.Estado);Assert.Equal("Daño por sobrecarga",aprobada.Motivo);Assert.StartsWith("Motivo del técnico: Daño mecánico.",aprobada.Observaciones);
+    }
+
+    [Fact]public async Task Disposicion_EnCentroR1QuedaListaSinEnvio()
+    {
+        _=factory.CreateClient();await using var scope=factory.Services.CreateAsyncScope();var sp=scope.ServiceProvider;var db=sp.GetRequiredService<LlantasDbContext>();var(t,v,_)=await Setup(db);var controller=Servicios(sp,db,v.CentroId);
+        (await db.Centros.SingleAsync(c=>c.Id==v.CentroId)).Relevancia="R1";await db.SaveChangesAsync();
+        var orden=OrdenCreada(await controller.Crear(new("DisposicionFinal",t.Id,null,null,"Desgaste",null),Ct));
+        await Foto(db,orden.Id);await controller.EvaluarDisposicion(orden.Id,new(false,"Sin recuperación"),Ct);
+        ((System.Security.Claims.ClaimsIdentity)controller.User.Identity!).AddClaim(new("permiso","servicios_llanta.aprobar_propia"));
+        var aprobada=await controller.Aprobar(orden.Id,Ct);
+        Assert.Equal("PENDIENTE_DISPOSICION",aprobada.Estado);
+        db.ChangeTracker.Clear();var persisted=await db.OrdenesServicioLlanta.Include(o=>o.LoteDisposicionFinal).SingleAsync(o=>o.Id==orden.Id);
+        Assert.NotNull(persisted.FechaRecepcion);Assert.Equal(v.CentroId,persisted.LoteDisposicionFinal!.CentroDestinoId);
     }
 
     [Theory][InlineData(true)][InlineData(false)]

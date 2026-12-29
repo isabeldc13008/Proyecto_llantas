@@ -30,11 +30,11 @@ public sealed class ProgramacionController(IProgramacionService service,LlantasD
         var dismounts=await (from o in db.OrdenesServicioLlanta.AsNoTracking()
             join m in db.AsignacionesLlantaPosicion.AsNoTracking() on o.LlantaId equals m.LlantaId
             let v=m.PosicionVehiculo.EjeVehiculo.Vehiculo
-            where o.Activo&&o.Tipo==TipoServicioLlanta.Reencauche&&o.Estado=="APROBADA"&&m.Activo&&m.EsActiva
+            where o.Activo&&(o.Tipo==TipoServicioLlanta.Reencauche||o.Tipo==TipoServicioLlanta.DisposicionFinal)&&o.Estado=="APROBADA"&&m.Activo&&m.EsActiva
                 &&(a.VerTodos||v.SGrupoOperativo=="T1"||a.CentroIds.Contains(v.CentroId))
                 &&!db.SolicitudesOperacion.Any(s=>s.Activo&&s.LlantaDesplazadaId==o.LlantaId&&(s.Estado==EstadoSolicitudOperacion.APROBADO||s.Estado==EstadoSolicitudOperacion.PENDIENTE_APROBACION))
-            select new{o.Id,o.LlantaId,Llanta=(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial),o.FechaAprobacion,o.FechaCreacion,VehiculoId=v.Id,v.NumeroInterno,v.Placa,v.CentroId,Centro=v.Centro.Nombre,PosicionId=m.PosicionVehiculoId,Posicion=m.PosicionVehiculo.Codigo}).ToListAsync(ct);
-        result.AddRange(dismounts.Select(x=>new NecesidadProgramacionDto(x.Id,"SOLICITUD","Desmontar para reencauche",$"Reencauche aprobado: desmontar la llanta {x.Llanta}.",x.CentroId,x.Centro,x.VehiculoId,$"{x.NumeroInterno} · {x.Placa}",x.PosicionId,x.Posicion,x.LlantaId,x.Llanta,"Media",x.FechaAprobacion??x.FechaCreacion,a.Autoriza(x.CentroId))));
+            select new{o.Id,o.Tipo,o.LlantaId,Llanta=(string.IsNullOrEmpty(o.Llanta.Serial)?o.Llanta.Codigo:o.Llanta.Serial),o.FechaAprobacion,o.FechaCreacion,VehiculoId=v.Id,v.NumeroInterno,v.Placa,v.CentroId,Centro=v.Centro.Nombre,PosicionId=m.PosicionVehiculoId,Posicion=m.PosicionVehiculo.Codigo}).ToListAsync(ct);
+        result.AddRange(dismounts.Select(x=>new NecesidadProgramacionDto(x.Id,"SOLICITUD",x.Tipo==TipoServicioLlanta.Reencauche?"Desmontar para reencauche":"Desmontar para disposición final",x.Tipo==TipoServicioLlanta.Reencauche?$"Reencauche aprobado: desmontar la llanta {x.Llanta}.":$"Disposición final aprobada: desmontar la llanta {x.Llanta}.",x.CentroId,x.Centro,x.VehiculoId,$"{x.NumeroInterno} · {x.Placa}",x.PosicionId,x.Posicion,x.LlantaId,x.Llanta,"Media",x.FechaAprobacion??x.FechaCreacion,a.Autoriza(x.CentroId))));
         return result.OrderByDescending(x=>x.FechaOrigen).ToList();
     }
     [HttpPost,Authorize(Policy="Programacion.Administrar")] public async Task<ActionResult<ProgramacionDto>> Crear(GuardarProgramacionDto dto,CancellationToken ct){var result=await service.CrearAsync(dto,User.Username(),User.AlcanceCentros(),ct);return CreatedAtAction(nameof(Listar),new{id=result.Id},result);}

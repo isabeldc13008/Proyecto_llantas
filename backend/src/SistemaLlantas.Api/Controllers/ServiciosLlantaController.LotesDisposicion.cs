@@ -69,6 +69,18 @@ public sealed partial class ServiciosLlantaController
   });
   return Created(string.Empty,(await LotesDisposicion(ct)).Single(l=>l.Id==id));
  }
+ // Si el centro de origen ya es R1 no hay nada que enviar: la llanta desmontada queda lista para Sistema Verde.
+ private async Task RecibirEnR1PropioAsync(Guid ordenId,CancellationToken ct)
+ {
+  var o=await db.OrdenesServicioLlanta.AsNoTracking().IgnoreQueryFilters().Where(x=>x.Id==ordenId&&x.Tipo==TipoServicioLlanta.DisposicionFinal&&!x.LoteDisposicionFinalId.HasValue
+   &&x.CentroOrigen.Activo&&x.CentroOrigen.Relevancia=="R1"&&x.Llanta.CentroId==x.CentroOrigenId
+   &&!db.AsignacionesLlantaPosicion.Any(m=>m.EsActiva&&m.LlantaId==x.LlantaId)&&!db.PosicionesVehiculo.Any(p=>p.LlantaActualId==x.LlantaId))
+   .Select(x=>new{x.CentroOrigenId}).SingleOrDefaultAsync(ct);
+  if(o is null)return;
+  // La aprobación ya quedó guardada: si la recepción no es posible, queda el botón «Confirmar en R1».
+  try{await CrearLoteDisposicion(new([ordenId],o.CentroOrigenId,o.CentroOrigenId,DateTimeOffset.UtcNow,null,"No aplica","La llanta ya está en R1",$"R1-{ordenId}",Placa:"No aplica"),ct);}
+  catch(Exception e)when(e is ConflictoException or ValidacionException){db.ChangeTracker.Clear();}
+ }
  [HttpPost("disposicion/lotes/{id:guid}/recibir"),Authorize(Policy="ServiciosLlanta.Gestionar")]
  public Task<LoteDisposicionDto> RecibirLoteDisposicion(Guid id,RecibirDisposicionDto dto,CancellationToken ct)
  {
