@@ -59,10 +59,13 @@ describe('Mis actividades', () => {
     expect(page.rows()[0].estado).toBe('EnEjecucion');
   });
 
-  it('en seguimiento traduce los estados de Programación', async () => {
-    const list = jasmine
-      .createSpy('list')
-      .and.returnValue(of([{ estado: 'Programada' }, { estado: 'Finalizada' }]));
+  it('en seguimiento carga todo una vez, traduce estados y filtra sin volver al servidor', async () => {
+    const list = jasmine.createSpy('list').and.returnValue(
+      of([
+        { id: '1', estado: 'Programada', inicio: '2027-01-02T10:00:00Z' },
+        { id: '2', estado: 'Finalizada', inicio: '2026-11-13T10:00:00Z' },
+      ]),
+    );
     TestBed.resetTestingModule().configureTestingModule({
       providers: [
         provideRouter([]),
@@ -72,9 +75,14 @@ describe('Mis actividades', () => {
       ],
     });
     const supervisor = TestBed.runInInjectionContext(() => new ActivitiesPage());
-    supervisor.filters.estado = 'Cumplida';
     await supervisor.load();
-    expect(list).toHaveBeenCalledWith(jasmine.objectContaining({ estado: 'Finalizada' }));
-    expect(supervisor.rows().map((x) => x.estado)).toEqual(['Pendiente', 'Cumplida']);
+    expect(supervisor.groups().map((g) => g.estado)).toEqual(['Pendiente']);
+    supervisor.toggleState('Cumplida');
+    expect(supervisor.visible().map((x) => x.estado)).toEqual(['Cumplida']);
+    expect(supervisor.counts()['Pendiente']).toBe(1);
+    expect(list).toHaveBeenCalledOnceWith({});
+    supervisor.setFilter('prioridad', 'Alta');
+    supervisor.setFilter('fecha', '2027-01-02');
+    expect(supervisor.hiddenFilters()).toBe(2);
   });
 });
