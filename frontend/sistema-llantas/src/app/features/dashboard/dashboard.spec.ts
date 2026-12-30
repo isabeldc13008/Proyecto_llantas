@@ -37,6 +37,19 @@ describe('Dashboard del técnico', () => {
     expect(navigate).toHaveBeenCalledWith('/montajes?b');
   });
 
+  it('con autorización pendiente no inicia la actividad', async () => {
+    for (const estado of ['Pendiente', 'Vencida']) {
+      await page.start({ ...activity('a', estado), pendienteAutorizacion: true });
+    }
+    expect(api.start).not.toHaveBeenCalled();
+    expect(navigate.calls.allArgs().map(([url]) => url)).toEqual([
+      '/mis-actividades',
+      '/mis-actividades',
+    ]);
+    await page.start({ ...activity('b', 'EnEjecucion'), pendienteAutorizacion: true });
+    expect(navigate).toHaveBeenCalledWith('/montajes?b');
+  });
+
   it('oculta las cumplidas antes de limitar la agenda', () => {
     page.activities.set([
       ...Array.from({ length: 7 }, (_, i) => activity('c' + i, 'Cumplida')),

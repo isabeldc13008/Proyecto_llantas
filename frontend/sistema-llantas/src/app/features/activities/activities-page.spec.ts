@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { SchedulingApi } from '../scheduling/scheduling-api';
 import { ActivitiesApi, Activity } from './activities-api';
@@ -59,10 +59,42 @@ describe('Mis actividades', () => {
     expect(page.rows()[0].estado).toBe('EnEjecucion');
   });
 
-  it('en seguimiento traduce los estados de Programación', async () => {
-    const list = jasmine
-      .createSpy('list')
-      .and.returnValue(of([{ estado: 'Programada' }, { estado: 'Finalizada' }]));
+  it('un error al iniciar se avisa sin borrar la cola', async () => {
+    api.list.and.returnValue(of([{ ...activity, estado: 'Pendiente' }]));
+    api.start.and.returnValue(throwError(() => ({ userMessage: 'No se pudo' })));
+    await page.load();
+    await page.act(page.rows()[0]);
+    expect(page.actionError()).toBe('No se pudo');
+    expect(page.error()).toBe('');
+    expect(page.rows().length).toBe(1);
+  });
+
+  it('tras un rechazo vuelve a pedir la cola', async () => {
+    api.list.and.returnValues(of([{ ...activity, estado: 'Pendiente' }]), of([]));
+    api.start.and.returnValue(throwError(() => ({ userMessage: 'No se pudo' })));
+    await page.load();
+    await page.act(page.rows()[0]);
+    expect(page.rows()).toEqual([]);
+    expect(page.actionError()).toBe('No se pudo');
+  });
+
+  it('una reparación sin vehículo se puede marcar cumplida', async () => {
+    const repair = { ...activity, tipo: 'Reparación', vehiculoId: null };
+    api.list.and.returnValue(of([repair]));
+    api.complete.and.returnValue(of({ ...repair, estado: 'Cumplida' }));
+    spyOn(window, 'confirm').and.returnValue(true);
+    await page.load();
+    await page.complete(page.rows()[0]);
+    expect(api.complete).toHaveBeenCalledWith('a');
+  });
+
+  it('en seguimiento carga todo una vez, traduce estados y filtra sin volver al servidor', async () => {
+    const list = jasmine.createSpy('list').and.returnValue(
+      of([
+        { id: '1', estado: 'Programada', inicio: '2027-01-02T10:00:00Z' },
+        { id: '2', estado: 'Finalizada', inicio: '2026-11-13T10:00:00Z' },
+      ]),
+    );
     TestBed.resetTestingModule().configureTestingModule({
       providers: [
         provideRouter([]),
@@ -72,9 +104,14 @@ describe('Mis actividades', () => {
       ],
     });
     const supervisor = TestBed.runInInjectionContext(() => new ActivitiesPage());
-    supervisor.filters.estado = 'Cumplida';
     await supervisor.load();
-    expect(list).toHaveBeenCalledWith(jasmine.objectContaining({ estado: 'Finalizada' }));
-    expect(supervisor.rows().map((x) => x.estado)).toEqual(['Pendiente', 'Cumplida']);
+    expect(supervisor.groups().map((g) => g.estado)).toEqual(['Pendiente']);
+    supervisor.toggleState('Cumplida');
+    expect(supervisor.visible().map((x) => x.estado)).toEqual(['Cumplida']);
+    expect(supervisor.counts()['Pendiente']).toBe(1);
+    expect(list).toHaveBeenCalledOnceWith({});
+    supervisor.setFilter('prioridad', 'Alta');
+    supervisor.setFilter('fecha', '2027-01-02');
+    expect(supervisor.hiddenFilters()).toBe(2);
   });
 });

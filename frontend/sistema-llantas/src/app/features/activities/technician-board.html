@@ -1,0 +1,92 @@
+<div class="chips" role="group" aria-label="Filtrar mis actividades">
+  @for (key of chips; track key) {
+    <button
+      type="button"
+      [class.active]="chosen() === key"
+      [class.alert]="key === 'overdue' && queue().overdue.length"
+      [attr.aria-pressed]="chosen() === key"
+      (click)="toggle(key)"
+    >
+      {{ titles[key] }} <b>{{ queue()[key].length }}</b>
+    </button>
+  }
+  <button
+    #history
+    type="button"
+    class="history"
+    [class.active]="chosen() === 'done'"
+    [attr.aria-pressed]="chosen() === 'done'"
+    (click)="toggle('done')"
+  >
+    Cumplidas (hoy: {{ queue().doneToday }})
+  </button>
+</div>
+
+@if (now(); as x) {
+  <section class="now" aria-label="Tarea actual">
+    <p class="eyebrow">Ahora{{ x.estado === 'EnEjecucion' ? ' · en ejecución' : '' }}</p>
+    <ng-container *ngTemplateOutlet="card; context: { $implicit: x }" />
+  </section>
+}
+
+@for (block of blocks(); track block.key) {
+  <section class="block" [attr.data-block]="block.key">
+    <h2>{{ block.title }} <small>{{ block.rows.length }}</small></h2>
+    @for (x of block.key === 'done' ? block.rows.slice(0, limit()) : block.rows; track x.id) {
+      <ng-container *ngTemplateOutlet="card; context: { $implicit: x }" />
+    }
+    @if (block.key === 'done' && block.rows.length > limit()) {
+      <button type="button" class="secondary" (click)="showMore()">
+        Mostrar más ({{ block.rows.length - limit() }})
+      </button>
+    }
+  </section>
+}
+
+@if (chosen() && !blocks().length) {
+  <p class="empty">No tienes actividades en {{ titles[chosen() || 'done'] }}.</p>
+} @else if (!chosen() && nothingOpen()) {
+  <p class="empty">
+    No tienes actividades pendientes.
+    <button type="button" class="secondary" (click)="showDone()">Ver cumplidas</button>
+  </p>
+}
+
+<ng-template #card let-x>
+  <article class="card-row">
+    <button type="button" class="info" (click)="details.emit(x)">
+      <strong>{{ x.vehiculo }}</strong>
+      <span>{{ label(x.tipo) }}{{ x.alcance?.length ? ': ' + scope(x.alcance) : '' }}</span>
+      @if (x.estado === 'Cumplida') {
+        <span class="meta">Cumplida {{ moment(x.fechaCumplimiento ?? due(x)) }}</span>
+        <span class="meta">{{ x.centro }}</span>
+      } @else {
+        <span class="meta" [class.late]="deadline(x, clock()).late">{{ deadline(x, clock()).text }}</span>
+        <span class="meta">{{ x.centro }}</span>
+      }
+      @if (priority(x)) {
+        <em>Prioridad {{ priority(x) }}</em>
+      }
+      @if (x.pendienteAutorizacion) {
+        <em>En espera de autorización</em>
+      }
+      <span class="more">Ver detalle ›</span>
+    </button>
+    @if (actions(x).main; as main) {
+      <button type="button" class="main" [disabled]="busy() === x.id" (click)="run.emit(x)">
+        {{ busy() === x.id ? 'Abriendo…' : main }}
+      </button>
+    }
+    @if (actions(x).close) {
+      <button
+        type="button"
+        class="close-work"
+        [class.main]="!actions(x).main"
+        [disabled]="busy() === x.id"
+        (click)="finish.emit(x)"
+      >
+        Marcar cumplida
+      </button>
+    }
+  </article>
+</ng-template>
