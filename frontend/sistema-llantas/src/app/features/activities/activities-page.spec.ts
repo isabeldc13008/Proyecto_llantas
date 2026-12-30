@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { SchedulingApi } from '../scheduling/scheduling-api';
 import { ActivitiesApi, Activity } from './activities-api';
@@ -57,6 +57,35 @@ describe('Mis actividades', () => {
     expect(api.start).toHaveBeenCalledWith('r');
     expect(navigate).toHaveBeenCalledWith(rutaInicio);
     expect(page.rows()[0].estado).toBe('EnEjecucion');
+  });
+
+  it('un error al iniciar se avisa sin borrar la cola', async () => {
+    api.list.and.returnValue(of([{ ...activity, estado: 'Pendiente' }]));
+    api.start.and.returnValue(throwError(() => ({ userMessage: 'No se pudo' })));
+    await page.load();
+    await page.act(page.rows()[0]);
+    expect(page.actionError()).toBe('No se pudo');
+    expect(page.error()).toBe('');
+    expect(page.rows().length).toBe(1);
+  });
+
+  it('tras un rechazo vuelve a pedir la cola', async () => {
+    api.list.and.returnValues(of([{ ...activity, estado: 'Pendiente' }]), of([]));
+    api.start.and.returnValue(throwError(() => ({ userMessage: 'No se pudo' })));
+    await page.load();
+    await page.act(page.rows()[0]);
+    expect(page.rows()).toEqual([]);
+    expect(page.actionError()).toBe('No se pudo');
+  });
+
+  it('una reparación sin vehículo se puede marcar cumplida', async () => {
+    const repair = { ...activity, tipo: 'Reparación', vehiculoId: null };
+    api.list.and.returnValue(of([repair]));
+    api.complete.and.returnValue(of({ ...repair, estado: 'Cumplida' }));
+    spyOn(window, 'confirm').and.returnValue(true);
+    await page.load();
+    await page.complete(page.rows()[0]);
+    expect(api.complete).toHaveBeenCalledWith('a');
   });
 
   it('en seguimiento carga todo una vez, traduce estados y filtra sin volver al servidor', async () => {
